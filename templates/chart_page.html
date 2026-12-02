@@ -1130,7 +1130,7 @@
               hint.textContent = text.buildingHint;
               // A download never fires an event on this page, so lift the
               // guard once the build window has passed or the tab is used again.
-              window.setTimeout(release, 45000);
+              window.setTimeout(release, 90000);
               window.addEventListener('focus', release, { once: true });
             });
           })();
