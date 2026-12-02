@@ -1,4 +1,16 @@
+---
+title: 西洋計算コアの同期とW0移植
+kind: historical-task
+status: completed
+reviewed_at: 2026-09-04
+instruction_scope: historical_reference_only
+do_not_execute: true
+verified_by: artifacts present and related regression tests passed on 2026-09-04
+---
+
 # タスクB: 西洋計算コアの同期とW0移植（nanami-products側）
+
+> 完了済みの履歴資料です。現在の作業指示として再実行せず、現行コードとテストを正本にしてください。
 
 あなたはこのリポジトリ（nanami-products）の実装担当です。姉妹リポジトリ nanami-astro（`C:\Users\haser\dev\nanami-astro`、読み取りのみ）で抽出済みの西洋計算コアを、このリポジトリへ「コピー同期」する体制を作り、W0（速度・applying/phase・calculation_rules・data_quality）を移植します。
 

@@ -1,5 +1,9 @@
 # nanami-products デプロイ手順
 
+本書は設定・実行方法の資料です。採用している運用と保留判断は
+[基本設計・運用仕様](docs/BASIC_DESIGN.md) を正本とします。
+記載された設定例やジョブ作成例を、本番で現在有効な構成と同一視しないでください。
+
 ## ライセンス
 
 nanami-products は GNU Affero General Public License v3.0 or later
@@ -42,7 +46,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy_candidate.ps1
 
 管理用の試験画面は、`/test-site` ではなく `ADMIN_TEST_SITE_PATH` で設定した非推測パスを使います。未設定時は管理トークンのハッシュから自動生成されます。
 
+購入者向けUIも候補版URLで毎回確認します。`/redeem/shichu`、`/redeem/western-basic`、
+`/redeem/western-full` をスマートフォン幅とPC幅で開き、購入元の選択肢、都道府県名と送信値、
+入力欄・最終確認画面の折り返しや重なりを確認してください。都道府県に辞書形式の文字列が
+表示されないこと、通常の購入元選択肢に販売終了のココナラがないことも確認します。
+実注文番号での送信は、この表示確認に含めません。
+これらの表示内容の自動回帰テストは `tests/test_order_code_input_forms.py` と
+`tests/test_redeem_prefecture_options.py` にあり、既定の `pytest tests` に含まれます。
+
 ## STORESメール同期
+
+以下のDB変更・内部endpoint・scheduler作成例は自動実行手順ではありません。本番を対象にする場合は、
+そのターンで対象、影響、復旧方法を示した明示承認が必要です。通常の開発確認ではmockまたは
+明示的に隔離したtest DBを使います。
 
 STORESのコンテンツ販売には、商品ごとの入口URLを設定します。
 
@@ -63,7 +79,11 @@ STORESの商品名には、判定用コードを先頭に入れます。
 [NP-API] APIクレジット
 ```
 
-購入者が入力した10桁のSTORESオーダー番号を、IMAPで取り込んだ購入完了メールの件名と突合します。購入メール本文の商品名コードも照合するため、低額商品のオーダー番号を高額商品のフォームでは使えません。金額は参考情報として保存するだけで、判定には使いません。Cloud Runの環境変数に以下を設定します。
+購入者が入力したSTORESオーダー番号を、売上通知からDBへ取り込んだ注文情報と照合します。
+商品名コードから判定した商品種別も照合し、金額は参考情報として保存します。
+未分類商品・決済状態のチェックには既知の差分があるため、「すべての商品条件を必ず拒否できる」とは扱いません。
+取得範囲・保留判断・差分は [基本設計](docs/BASIC_DESIGN.md) を参照してください。
+以下は共通設定と旧IMAP方式の設定例です。2026-09-11の本番取得方式は後述のGmail APIです。
 
 ```text
 DATABASE_URL=postgresql://...
@@ -115,6 +135,9 @@ GMAIL_API_BASE_URL=https://gmail.googleapis.com/gmail/v1
 
 同期処理はGmail APIの `users.messages.list` と `users.messages.get(format=raw)`、
 および認証アカウント照合用の `users.getProfile` のGETだけを使用する。
+
+取得対象は受信トレイ内の販売通知とする。アーカイブした古いメールを再取得しないための条件であり、
+認証方式を変えても維持する。INBOX指定のローカル修正と本番反映状況は [基本設計](docs/BASIC_DESIGN.md) に記録する。
 
 Etsyも同じメール同期を使います。各リスティングの商品名またはSKUに、次の判定コードを入れ、対応する入力URLをデジタルダウンロード内で案内します。
 
@@ -178,7 +201,7 @@ addon の消込は `addon_redemptions` で行うため、通常商品用の reus
 | `9700000032` | `western_long_term_transits_addon` | 長期トランジット（1年）追加 |
 | `9700000007` | （未設定） | product_type 未設定のため全addon共通 |
 
-初回だけDBを初期化します。
+初回だけDBを初期化します。本番URLへの実行は、デプロイ承認とは別の本番DB操作承認を受けた場合だけ行います。
 
 ```bash
 curl -X POST "https://chart.nanami-astro.com/internal/init-db" \
@@ -216,6 +239,9 @@ https://chart.nanami-astro.com/api-key/start
 
 購入者がSTORESオーダー番号を入力すると、注文照合後にAPIキーを一度だけ表示・ダウンロードできます。付与クレジット数は商品名ごとに環境変数で変更できます。
 
+以下はコードの既定値を示す例であり、現在の販売条件・本番設定値ではありません。
+確認日付きの本番設定値は [基本設計](docs/BASIC_DESIGN.md) を参照してください。
+
 ```text
 API_KEY_ISSUE_CREDITS_TRIAL=5
 API_KEY_ISSUE_CREDITS_STANDARD=20
@@ -224,7 +250,11 @@ API_KEY_ISSUE_CREDITS=20
 
 `[NP-API] お試しAPIクレジット` は trial、`[NP-API] APIクレジット` は standard として判定します。商品名を判定できない場合は後方互換の `API_KEY_ISSUE_CREDITS` を使います。
 
-Cloud Schedulerから5分おきに同期エンドポイントをPOSTします。
+### Cloud Scheduler（導入する場合の参考例・現在は保留）
+
+以下は5分おきに同期する場合の参考例です。定期同期は必須ではなく、2026-09-11のユーザー判断では導入保留です。
+現在は購入入力時の同期を使用します。メールの自動アーカイブとは別の処理です。
+本番へのジョブ作成を自動実行せず、採用判断は [基本設計](docs/BASIC_DESIGN.md) に従ってください。
 
 ```bash
 gcloud scheduler jobs create http nanami-products-mail-sync \
@@ -237,5 +267,6 @@ gcloud scheduler jobs create http nanami-products-mail-sync \
 
 ## 注意
 
-- 現状は管理者用フォームに認証なしです。URLを公開する前に、Cloud Run の URLを表に出さないか、簡易認証を追加してください。
-- `STORES_MAIL_SYNC_TOKEN` が未設定だと内部エンドポイントのBearer認証が無効になります。本番では必ず設定してください。
+- 管理者用フォームは `ADMIN_BASIC_USER` と `ADMIN_BASIC_PASSWORD` のBasic認証で保護され、未設定時はfail-closeします。
+- 内部エンドポイントも必要なBearer tokenが未設定ならfail-closeします。未設定を認証無効化として扱わないでください。
+- 値をこの文書、Issue、ログ、コマンド履歴へ貼らず、Secret ManagerまたはGit管理外の環境設定で管理してください。

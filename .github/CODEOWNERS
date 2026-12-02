@@ -1,0 +1,13 @@
+# Require an explicit human review for governance and release guard changes.
+AGENTS.md @haserisa0810-gif
+CLAUDE.md @haserisa0810-gif
+/.codex/ @haserisa0810-gif
+/.claude/settings.json @haserisa0810-gif
+/knowledge/ @haserisa0810-gif
+/ops/ai-workforce/ @haserisa0810-gif
+/scripts/check_agent_governance.py @haserisa0810-gif
+/.github/workflows/ @haserisa0810-gif
+/docs/PRODUCTION_SAFETY.md @haserisa0810-gif
+/scripts/deploy_candidate.ps1 @haserisa0810-gif
+/scripts/promote_candidate.ps1 @haserisa0810-gif
+

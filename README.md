@@ -11,6 +11,12 @@ MCP server for pre-computed astrology chart data (Western / Jyotish / Four Pilla
 
 nanami-astro の計算エンジンを利用した、占星術・四柱推命データ生成サービスです。
 
+基本の流れは「販売サイトで購入 → 売上メール取込 → 注文・商品・数量の照合 → 計算・保存 → 購入者へ配布」です。
+**設計と運用方針の入口は [基本設計・運用仕様](docs/BASIC_DESIGN.md)** です。
+販売先の現行／保留の区分、受信トレイとアーカイブの扱い、既知の差分、本番反映状況をここで確認してください。
+実装ファイルの所在は [現在構成の索引](docs/CURRENT_ARCHITECTURE.md)、本番操作は
+[デプロイ手順](README_DEPLOY.md) を参照します。
+
 ## API連携デモアプリ
 
 `/api-sandbox` では、western / shichusuimei / transit / combined のレスポンスを

@@ -17,3 +17,6 @@ work/
 
 # Generated PDFs, images, videos, bundles, and personalized artifacts
 output/
+
+# Obsidian local workspace state for the repository knowledge vault
+knowledge/.obsidian/

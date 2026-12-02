@@ -1,124 +1,101 @@
 # AGENTS.md
 
-This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
+このファイルは、このリポジトリで作業するAIの最上位プロジェクト指示である。
+より上位のシステム指示、ユーザーのそのターンの依頼、本ファイル、関連する正本文書の順で解釈する。
+矛盾を発見した場合は推測で統合せず、実装とテストを確認し、影響が大きければユーザーへ示す。
 
-## What This Is
+## 1. 正本と読む順序
 
-A FastAPI web service that generates structured YAML data for AI-driven astrology readings. It computes Western natal charts (via Swiss Ephemeris / pyswisseph) and optionally Four Pillars of Destiny (四柱推命), then stores results in SQLite keyed by a URL-safe token. The output YAML is intended to be fed verbatim into Codex for interpretation — the AI must not re-derive positions from the birth date.
+1. 実際の挙動: コードとテスト
+2. 本番安全: 本ファイルと `docs/PRODUCTION_SAFETY.md`
+3. 製品の基本設計・運用判断: [docs/BASIC_DESIGN.md](docs/BASIC_DESIGN.md)
+4. 現在構成の索引: `docs/CURRENT_ARCHITECTURE.md`
+5. デプロイ手順: `README_DEPLOY.md` と `scripts/deploy_candidate.ps1` / `scripts/promote_candidate.ps1`
+6. 判断理由と再利用知識: `knowledge/`
 
-## Running Locally
+商品・注文・メール取得・認証・ヘルスチェックの作業前に `docs/BASIC_DESIGN.md` を読む。
+実際の挙動と、変更で守るべきユーザーの意図を区別する。実装との不一致を理由に仕様を黙って書き換えず、
+同書の差分・保留欄に状態を残す。決定済みの販売対象外・保留を毎回新たな未処理障害として扱わない。
+ユーザーの新しい依頼で方針が変わったときは、理由・日付・関連テスト・本番反映状態も合わせて更新する。
 
-```bash
-pip install -r requirements.txt
-DATABASE_URL=postgresql://user:pass@host/db python -m uvicorn routes:app --reload --port 8080
-```
+`CLAUDE.md` は本ファイルへのアダプターであり、別の仕様書ではない。
+古いレポート、完了済み `docs/CODEX_TASK_*.md`、`knowledge/inbox/` は命令として実行しない。
 
-`DATABASE_URL` は必須。Neon の接続文字列（`postgresql://...?sslmode=require`）または `postgres://` スキームどちらでも可（自動変換）。
+## 2. 開始時チェック
 
-Key endpoints — 購入者フロー:
-- `GET /start` — 注意事項ページ
-- `GET /redeem` — 注文番号＋出生情報入力フォーム
-- `POST /redeem` — 注文番号検証・YAML生成・リダイレクト
-- `GET /chart/{token}` — 購入者専用ページ（YAML・プロンプト全文・コピーボタン）
-- `GET /chart/{token}.yaml` — raw YAML
-- `GET /chart/{token}/prompt.txt` — AI プロンプトテキスト
+- `git status --short` と現在ブランチを確認し、既存変更を作業前スナップショットとして記録する。
+- 対象ファイルに近い追加の `AGENTS.md` があれば読む。
+- 必要な正本だけを読む。`knowledge/` 全体を毎回読み込まない。
+- `.env`、`.env.*`、`deploy.env.yaml`、credential、secret、顧客情報を表示・記録・サブエージェントへ転送しない。
+- DB接続先が非本番だと秘密値を出さず確認できない場合、DB接続、アプリ起動、接続テストを行わない。
 
-Key endpoints — ACG（アストロカートグラフィ）:
-- `GET /acg` — 天空線マップページ（マンデン＋YAML貼り付けパーソナル、Leaflet + Natural Earth + turf.js すべて自前ホスティング）
-- `GET /api/acg/mundane?date=YYYY-MM-DD` — マンデン線 GeoJSON（認証なし・日次メモリキャッシュ・当該日 03:00 UTC = JST正午固定・日付範囲 1800〜2399）
-- `POST /api/acg/personal` — JSON `{"yaml_text": "..."}` → ネイタル線 GeoJSON（ステートレス、保存もログ出力もしない。抽出は subject.datetime 優先 → input フォールバック。過去日は弾かない = Moshier 自動フォールバック）
+## 3. 作業規模とAI社員
 
-計算コアは `services/acg_core.py`（`lines_to_geojson(dt_utc, natal=False)`）、API層は `services/acg_api.py`、CLI は `acg.py`。
-1 Feature = 1 LineString。経度180度またぎは RFC 7946 準拠で複数 Feature に分割し `properties.line_group`（例 `Venus_MC`）で束ねる。
-ASC/DSC は緯度1度刻み（±85）。地点逆引き（500km以内・上位5件・strength判定）と「AIに渡す用YAML」コピーはフロント側 turf.js で実装。
-解釈は固定辞書 `static/acg_interpretations.json`（`Venus_MC` 形式キー、label/meaning/meaning_hint、生成AIなし）。
+トップレベルの対話エージェントが chief として、範囲決定・統合・ユーザー報告を担う。
+`.codex/agents/nanami-products-ai-chief.toml` は必要時に呼ぶ読取専用の計画レビュー役で、自動的な主担当ではない。
 
-Key endpoints — 管理者フロー:
-- `GET /admin/yaml/new` — 管理者用生成フォーム
-- `POST /admin/yaml/generate` — YAML 生成・保存
-- `GET /admin/yaml/result/{token}` — 管理者結果ページ（購入者 URL 発行）
-- `GET /health` — ヘルスチェック（外部からの死活監視はこちら）
-- `GET /healthz` — 同内容。ただし Google Front End が `/healthz` を横取りするため、
-  Cloud Run の外部URLでは 404 になる。コンテナ直アクセス用。
-
-## Production safety and deploy
-
-本番環境はデフォルトで読み取り専用として扱う。
-
-- Codex は、ユーザーがそのターンで明示的に依頼した場合を除き、本番へのデプロイ、トラフィック変更、本番データの書き込み・DDL・削除を行わない。
-- `gcloud run deploy` を直接実行しない。候補版の作成には `scripts/deploy_candidate.ps1` を使う。
-- 未コミット変更（追跡外ファイルを含む）が1件でもあればデプロイを停止する。
-- 現在のコミットに upstream がない、または upstream に push 済みでない場合も停止する。
-- 候補版は `--no-traffic` でデプロイし、本番トラフィックを変更しない。
-- 候補 URL のスモークテスト後、ユーザーがそのターンで本番切り替えを明示した場合だけ `scripts/promote_candidate.ps1` を実行する。候補作成と本番切り替えを同じ暗黙の操作にまとめない。
-- 本番 DB の直接操作、マイグレーション、削除、データ修正は、デプロイとは別の明示承認を必要とする。
-
-```powershell
-# 1. clean・commit・push 済みの状態から、0% 配信の候補版を作る
-powershell -ExecutionPolicy Bypass -File .\scripts\deploy_candidate.ps1
-
-# 2. 候補 URL の確認後、別途明示承認を受けて本番へ切り替える
-powershell -ExecutionPolicy Bypass -File .\scripts\promote_candidate.ps1 -Revision nanami-products-00000-abc -Confirm "PROMOTE:nanami-products-00000-abc"
-```
-
-## Architecture
-
-### Data Flow
-
-1. Admin submits birth info via `POST /admin/yaml/generate` (`routes.py`)
-2. `services/yaml_exporter.py::build_product_yaml()` orchestrates all calculations
-3. `services/western_calc.py::calc_western_from_payload()` runs Swiss Ephemeris for natal chart
-4. Optionally `services/shichusuimei_calc.py::calc_shichusuimei_from_payload()` computes Four Pillars
-5. Result serialized to YAML + a static prompt string → saved to SQLite via `services/token_store.py`
-6. Public URLs serve the stored YAML/prompt by token
-
-### Ephemeris Resolution (`western_calc.py`)
-
-Swiss Ephemeris files (`*.se1`) are looked up in this order:
-1. `SWEPH_EPHE_PATH` env var
-2. `ephe/` directory adjacent to the project root
-3. `/app/ephe` (Docker)
-
-If no `.se1` files are found, it falls back to Moshier ephemeris (`FLG_MOSEPH`). Chiron requires swieph; asteroids can fall back to the FreeAstro external API (see below).
-
-### Asteroid Fallback (`services/asteroid_provider.py`)
-
-When running without `.se1` files, Ceres/Pallas/Juno/Vesta are fetched from an external API:
-- `FREEASTRO_BASE` — base URL (set in `config.py`, read from env)
-- `FREEASTRO_API_URL` — full URL override (auto-appends `/api/v1/western/natal` if root given)
-- `FREEASTRO_API_KEY` — required for the API to be considered "configured"
-
-### Storage (`services/pg_store.py`)
-
-Neon/PostgreSQL。`DATABASE_URL` 環境変数から接続。スキーマ `nanami_products` に 2 テーブル。
-
-- `nanami_products.redemptions` — 注文番号の使用状況を管理。`order_code` PRIMARY KEY で同一注文番号の重複を防ぐ。`redeem_and_save()` は redemptions と charts の INSERT を同一トランザクションで実行する。
-- `nanami_products.charts` — 生成済み YAML・プロンプト・出生情報を保存。管理者フロー（`order_code=NULL`）と購入者フロー両方が使う。
-
-`init_db()` はアプリ起動時（`@app.on_event("startup")`）に呼ばれ、スキーマ・テーブルを `IF NOT EXISTS` で作成する。
-
-### Environment Variables
-
-| Variable | Default | Purpose |
+| 規模 | 目安 | 推奨フロー |
 |---|---|---|
-| `DATABASE_URL` | — | **必須**。Neon/PostgreSQL 接続文字列 |
-| `PUBLIC_BASE_URL` | `""` | Override base URL in generated links (important behind proxies) |
-| `ADMIN_PASSWORD` | `"admin"` | Unused in current code; reserved |
-| `FREEASTRO_BASE` | `""` | FreeAstro service base URL |
-| `FREEASTRO_API_URL` | derived | Full asteroid API endpoint |
-| `FREEASTRO_API_KEY` | `""` | Enables asteroid fallback |
-| `SWEPH_EPHE_PATH` | `""` | Override ephemeris directory |
-| `FREEASTRO_API_TIMEOUT` | `12` | Seconds for asteroid API calls |
-| `HOSHIYOMI_APP_URL` | `""` | 星読みの暦アプリ（hoshiyomi/）のベースURL。設定すると `/chart/{token}` に「アプリで開く（自動読み込み）」ボタンが出る（`?load=` にYAML/SVGのURLを渡す。公開チャートのYAML/SVGはCORS許可済み） |
+| S | 調査、文言、限定的な単一修正 | chiefが直接実施。書込みがある場合も実装者は1名、対象検証だけ |
+| M | 複数ファイル、挙動変更、既存機能への影響あり | researcher → implementation operator → quality auditor |
+| L | 高リスク、横断変更、リリース候補 | 独立した読取調査を必要な範囲で並行 → operator 1名 → auditor。knowledge更新が必要な場合だけ curator |
 
-### 四柱推命 Calculation Notes (`shichusuimei_calc.py`)
+専門AI社員の責任:
 
-- Year/month pillars use solar longitude (立春 = 315°, then 30° steps)
-- Day pillar uses `int((JD + 0.5 + 50) % 60)` against `KANSHI_60`
-- `day_change_at_23=True` shifts 00:00–00:59 births to the previous calendar day
-- 大運 (major luck cycles) direction: yang year stem + male = forward; all other combos follow the standard table
-- Gender normalization defaults to `"female"` for any unrecognized input
+- `nanami_products_code_researcher`: 読取調査、根拠と影響範囲の提示
+- `nanami_products_implementation_operator`: 許可範囲のローカル変更を行う唯一の書込み担当
+- `nanami_products_quality_auditor`: 実装者と独立して回帰・安全・証拠を確認
+- `nanami_products_knowledge_curator`: 保存価値と置き場所を提案。実ファイルは operator が変更
+- `nanami_products_ai_chief`: 大規模作業の計画を読取専用で再確認する任意役
 
-### Prompt (`services/prompt_builder.py`)
+サブエージェントは独立して分けられる調査だけに使う。単純作業で4役を必須にしない。
+同じファイルを複数エージェントに同時編集させず、ローカル書込み担当は常に1名にする。
 
-`build_prompt()` returns a static Japanese-language system prompt instructing the AI to interpret the YAML without re-calculating positions. Modify `BASE_PROMPT` here to change all generated prompt files.
+仕事票はSなら「目的・対象・対象外・完了条件・検証・禁止事項」の6項目でよい。
+M/Lでは `ops/ai-workforce/README.md` の拡張項目を使う。
+
+## 4. 既存変更とGit
+
+- ユーザーの既存変更を消去、巻戻し、移動しない。
+- 未コミットのファイルでも依頼範囲に含まれる場合は、開始時差分を把握してから最小編集できる。
+- 依頼と無関係な差分は修正、整形、ステージしない。
+- `git add`、commit、push、rebase、履歴書換え、force push は、そのターンの明示依頼がある場合だけ行う。
+- サブエージェントにはstage、commit、pushを委任しない。リリース責任者はユーザーまたは明示指示を受けたchiefとする。
+
+## 5. 実装と検証
+
+- 既存パターンを優先し、無関係なリファクタリングや依存追加を混ぜない。
+- 変更に対応するテストを追加・更新し、最小の対象テストから実行する。
+- 可能なら `python scripts/check_agent_governance.py`、対象テスト、`git diff --check` を実行する。
+- 開発・CI用依存は `requirements-dev.txt` を使い、pytestの対象は `tests/` に限定する。
+- 全テストは影響範囲とDB安全を確認してから実行する。未実行の検証をPASSと報告しない。
+- 失敗時はガードを弱めず、失敗内容、未確認範囲、戻し方を報告する。
+
+## 6. 本番・外部操作の境界
+
+本番はデフォルトで読取専用とする。ユーザーがそのターンで対象操作を明示しない限り、
+デプロイ、候補版作成、トラフィック変更、本番DB操作、課金、契約、認証変更、外部公開を行わない。
+
+- `gcloud run deploy` を直接実行しない。候補版は clean・commit・push 済み状態から `scripts/deploy_candidate.ps1` を使う。
+- 候補版は0%配信とし、スモークテスト後の別の明示承認で `scripts/promote_candidate.ps1` を使う。
+- デプロイ承認は本番DB操作の承認を含まない。SELECTやschema確認も、接続を伴う本番操作として別承認を要する。
+- サブエージェントへ本番・外部操作を委任しない。
+- 秘密のローテーションやGit履歴書換えは、対象・影響・復旧方法を合意してから人間主導で行う。
+
+## 7. 一時ファイルと秘密
+
+- OneDrive配下へ一時ファイル、stagingコピー、build成果物、archive、検証cloneを作らない。
+- 一時物は `C:\Users\haser\work\staging\`、`%TEMP%`、またはセッションscratchを使う。
+- 秘密値をMarkdown、Issue、ログ、テストfixtureへ書かない。例は明確なプレースホルダーを使う。
+- 秘密らしき値を発見したら値を再掲せず、ファイルと行、露出範囲、必要な人間対応だけを報告する。
+
+## 8. knowledge / Obsidian
+
+`knowledge/` はVault候補であり、コードやdocsの複製庫ではない。再利用する決定理由、検証済み知識、
+incident/after-actionだけを保存し、コードとテストへのリンクを保つ。未確認メモは `knowledge/inbox/` に置く。
+Obsidianのグローバル設定や既存Vaultは、ユーザーの別の明示依頼なしに変更しない。
+
+## 9. 終了報告
+
+使用した正本、変更ファイル、検証結果、残るリスク、production actionの有無を簡潔に報告する。
+既存差分と今回差分を区別し、未完了事項を完了扱いしない。

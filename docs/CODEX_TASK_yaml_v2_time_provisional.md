@@ -1,4 +1,16 @@
+---
+title: YAML v2 時刻依存値の隔離
+kind: historical-task
+status: completed
+reviewed_at: 2026-09-04
+instruction_scope: historical_reference_only
+do_not_execute: true
+verified_by: artifacts present and related regression tests passed on 2026-09-04
+---
+
 # タスク: YAML v2 — 時刻依存値の隔離と時刻修正の案内導線（西洋深化ステップ2）
+
+> 完了済みの履歴資料です。現在の作業指示として再実行せず、現行コードとテストを正本にしてください。
 
 あなたはこのリポジトリ（nanami-products）の実装担当です。出生時刻が不確かな注文のYAMLで、時刻依存の値を `time_sensitive_provisional` セクションに隔離し、固定プロンプトに利用制約を追加し、時刻判明時の案内導線を敷きます。
 
