@@ -7,6 +7,7 @@ Nekoサンプルは、購入前に鑑定結果、ACG、Planner、日別AI等の�
 ## 2. 対象
 
 - `GET /demo/neko`
+- `GET /demo/neko/reading`
 - `GET /demo/neko/personal-edition.zip`
 - `GET /demo/neko/planner.pdf`
 - `GET /demo/neko/planner-ai`
@@ -72,6 +73,13 @@ Nekoサンプルは、購入前に鑑定結果、ACG、Planner、日別AI等の�
 - ZIP、Planner、SVGが正規サンプルから生成できる。
 
 主なテスト: `tests/test_neko_demo.py`, `tests/test_planner_ai.py`, `tests/test_acg_locales.py`, `tests/test_multilingual_review_fixes.py`。
+
+### 読み取り専用の鑑定サンプル
+
+- `/demo/neko/reading` は、固定された架空のNekoプロフィールを使う期限なし・読み取り専用の購入前鑑定サンプルである。
+- `/demo/neko` のAI鑑定例カードから現在の `lang` を維持して開き、JA / EN / ES / DEで同じ情報構造を表示する。
+- 顧客DB、注文、生YAML、プロンプト、通常の `/chart/{token}`、ダウンロード機能には接続しない。通常チャートの有効期限も変更しない。
+- 4言語の表示と非露出、DB・通常チャート読取処理の非呼び出し、通常期限の回帰を自動テストで確認する。
 
 ### 手動テスト
 

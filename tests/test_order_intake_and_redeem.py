@@ -747,6 +747,8 @@ class OrderProviderResolutionTest(unittest.TestCase):
             self.assertNotIn('<select name="order_provider"', response.text)
 
     def test_missing_or_unknown_provider_keeps_selector(self) -> None:
+        # Coconala sales ended: new buyers never see it in the menu, while
+        # ?provider=coconala links stay usable for past buyers.
         client = TestClient(routes.app)
         for url in (
             "/redeem/acg-bundle?lang=ja",
@@ -755,7 +757,7 @@ class OrderProviderResolutionTest(unittest.TestCase):
             response = client.get(url)
             self.assertEqual(response.status_code, 200)
             self.assertIn('<select name="order_provider"', response.text)
-            self.assertIn('<option value="coconala"', response.text)
+            self.assertNotIn('<option value="coconala"', response.text)
 
     def test_shichu_coconala_link_uses_username_instead_of_stores_order(self) -> None:
         client = TestClient(routes.app)
@@ -770,14 +772,14 @@ class OrderProviderResolutionTest(unittest.TestCase):
         self.assertIn('placeholder="例：nanami_user"', response.text)
         self.assertNotIn('pattern="[0-9]{10}"', response.text)
 
-    def test_shichu_without_provider_keeps_stores_coconala_selector(self) -> None:
+    def test_shichu_without_provider_shows_stores_selector_without_coconala(self) -> None:
         client = TestClient(routes.app)
         response = client.get("/redeem/shichu?lang=ja")
 
         self.assertEqual(response.status_code, 200)
         self.assertIn('<select name="order_provider" id="order-provider">', response.text)
         self.assertIn('<option value="stores"', response.text)
-        self.assertIn('<option value="coconala"', response.text)
+        self.assertNotIn('<option value="coconala"', response.text)
 
     def test_name_example_matches_selected_language(self) -> None:
         client = TestClient(routes.app)

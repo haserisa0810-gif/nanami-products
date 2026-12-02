@@ -148,6 +148,8 @@ class GmailApiClient:
             "/users/me/messages",
             params={
                 "q": query,
+                # Match IMAP's INBOX scope so archiving retires old sales emails.
+                "labelIds": ["INBOX"],
                 "maxResults": max(1, min(int(limit), 500)),
                 "includeSpamTrash": "false",
             },

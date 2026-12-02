@@ -30,6 +30,67 @@ def test_redeem_error_catalogues_have_identical_keys():
         assert set(REDEEM_ERROR_MESSAGES[lang]) == expected_keys
 
 
+def test_redeem_save_failure_uses_selected_language_without_exposing_exception():
+    exc = RuntimeError("database detail must stay private")
+    for lang in ("en", "es", "de"):
+        message = routes._buyer_save_error(exc, lang)
+        assert message == redeem_error(lang, "save_failed")
+        assert "database detail" not in message
+    assert routes._buyer_save_error(exc, "ja") == redeem_error("ja", "save_failed")
+
+
+def test_invalid_prefecture_and_unusable_exact_time_are_localized_without_narrowing_legacy_time():
+    for lang in ("ja", "en", "es", "de"):
+        with pytest.raises(ValueError) as prefecture_error:
+            routes._build_birth_location(
+                prefecture="Not-A-Prefecture",
+                birth_place_kind="domestic",
+                birth_place_overseas="",
+                birth_place_city="",
+                birth_lat="",
+                birth_lng="",
+                birth_timezone="",
+                lang=lang,
+            )
+        assert str(prefecture_error.value) == routes.buyer_error(lang, "prefecture_invalid")
+
+        with pytest.raises(ValueError) as time_error:
+            routes._validate_exact_birth_time("25:00", lang)
+        assert str(time_error.value) == routes.buyer_error(lang, "exact_time_invalid")
+
+        # The existing calculation uses the first two colon-separated fields;
+        # keep accepting its historical one-digit and extra-component forms.
+        routes._validate_exact_birth_time("7:5", lang)
+        routes._validate_exact_birth_time("07:05:30", lang)
+
+
+def test_addon_product_labels_and_input_errors_never_expose_internal_slugs():
+    for lang in ("en", "es", "de"):
+        label = routes._product_label_for_lang("western_31days_transit_addon", lang)
+        assert label != "western_31days_transit_addon"
+        unknown_label = routes._product_label_for_lang("private_internal_slug", lang)
+        assert "private_internal_slug" not in unknown_label
+
+        with pytest.raises(ValueError) as yaml_error:
+            routes._load_addon_base_yaml("[not: valid", lang)
+        assert str(yaml_error.value) == redeem_error(lang, "addon_yaml_unreadable")
+
+        with pytest.raises(ValueError) as url_error:
+            routes._load_addon_base_doc_from_previous_chart_url("not-a-url", lang=lang)
+        assert str(url_error.value) == redeem_error(lang, "addon_url_invalid")
+
+        with pytest.raises(ValueError) as date_error:
+            routes._parse_transit_start_date("", lang)
+        assert str(date_error.value) == redeem_error(lang, "addon_start_date_required")
+
+
+def test_japanese_chart_keeps_time_only_and_purchase_shop_reissue_copy():
+    template = Path("templates/chart_page.html").read_text(encoding="utf-8")
+    assert "時刻のみ変更可" in template
+    assert "購入したショップからお問い合わせください" in template
+    assert "公式LINEからお問い合わせください" not in template
+
+
 def test_redeem_common_validation_errors_follow_selected_language():
     expected = {
         "ja": (
@@ -347,6 +408,59 @@ def test_planner_holiday_selector_is_hidden_until_all_locales_are_ready(monkeypa
         response = client.get(f"/chart/planner-selector-hidden?lang={lang}")
         assert response.status_code == 200
         assert 'id="planner-holiday-country"' not in response.text
+
+
+@pytest.mark.parametrize(
+    ("lang", "title"),
+    [
+        ("ja", "1年デジタルプランナー（トランジット手帳）"),
+        ("en", "Your 1-Year Digital Planner (Transit Planner)"),
+        ("es", "Tu planificador digital de 12 meses"),
+        ("de", "Dein digitaler 12-Monats-Planer"),
+    ],
+)
+def test_planner_button_has_its_own_visible_card_outside_save_section(monkeypatch, lang, title):
+    # Buyers could not find the planner while it sat inside the collapsed
+    # "save your data" section, so it must stay in its own always-open card.
+    chart = {
+        "yaml_text": yaml.safe_dump({
+            "product": {"type": "western_full", "options": {
+                "western_natal": True, "transit_31days_summary": True,
+            }},
+            "systems": {"western": {"natal": {"planets": {"Sun": {}}}}},
+        }),
+        "prompt_text": "prompt",
+        "options": {
+            "product_type": "western_full",
+            "product_locale": lang,
+            "western_natal": True,
+            "transit_31days_summary": True,
+        },
+    }
+    monkeypatch.setattr(routes, "_load_chart_or_404", lambda token, include_svgs=True: chart)
+    html = client.get(f"/chart/planner-card-token?lang={lang}").text
+
+    card = html.index('id="planner-card"')
+    button = html.index('id="personal-planner-button"')
+    save_box = html.index('id="save-data-box"')
+    assert card < button < save_box
+    assert html.count('id="personal-planner-button"') == 1
+    assert title in html
+    assert 'id="personal-planner-save-hint"' in html
+
+
+def test_basic_chart_has_no_planner_card(monkeypatch):
+    chart = {
+        "yaml_text": yaml.safe_dump({
+            "product": {"type": "western_basic", "options": {"western_natal": True}},
+            "systems": {"western": {"natal": {"planets": {}}}},
+        }),
+        "prompt_text": "prompt",
+        "options": {"product_type": "western_basic", "product_locale": "ja"},
+    }
+    monkeypatch.setattr(routes, "_load_chart_or_404", lambda token, include_svgs=True: chart)
+    html = client.get("/chart/basic-token?lang=ja").text
+    assert 'id="planner-card"' not in html
 
 
 def test_public_acg_ai_export_has_spanish_and_german_copy():

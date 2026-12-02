@@ -2,6 +2,7 @@ import re
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from markupsafe import escape
 import pytest
 
 import routes
@@ -82,6 +83,7 @@ def test_neko_parent_page_is_fully_localized_and_preserves_lang(
     assert f"/demo/neko/personal-edition.zip?lang={lang}" in html
     assert f"/demo/neko/planner.pdf?lang={lang}" in html
     assert f"/demo/neko/planner-ai?lang={lang}&amp;date=2026-08-01" in html
+    assert f"/demo/neko/reading?lang={lang}" in html
     assert f'<link rel="canonical" href="http://testserver/demo/neko?lang={lang}">' in html
     assert f'<meta property="og:url" content="http://testserver/demo/neko?lang={lang}">' in html
     expected_ogp = "ogp_acg.jpg" if lang == "ja" else f"ogp_acg_{lang}.jpg"
@@ -89,6 +91,70 @@ def test_neko_parent_page_is_fully_localized_and_preserves_lang(
     assert "/birth-chart-museum/demo" not in html
     if lang in {"es", "de"}:
         assert re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", html) is None
+
+
+@pytest.mark.parametrize(
+    ("lang", "title", "read_only"),
+    [
+        ("ja", "広い視野を持つ好奇心旺盛な編集者", "読み取り専用サンプル"),
+        ("en", "A curious editor with a wide-angle view", "READ-ONLY SAMPLE"),
+        ("es", "Una editora curiosa con una mirada amplia", "MUESTRA DE SOLO LECTURA"),
+        ("de", "Eine neugierige Redakteurin mit weitem Blick", "SCHREIBGESCHÜTZTES BEISPIEL"),
+    ],
+)
+def test_neko_reading_demo_is_localized_read_only_and_preserves_lang(
+    lang: str, title: str, read_only: str,
+):
+    response = client.get(f"/demo/neko/reading?lang={lang}")
+
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store, max-age=0, must-revalidate"
+    assert response.headers["x-robots-tag"] == "noindex, nofollow"
+    assert response.headers["referrer-policy"] == "no-referrer"
+    html = response.text
+    assert f'<html lang="{lang}">' in html
+    assert title in html
+    assert read_only in html
+    assert f'/demo/neko?lang={lang}' in html
+    assert f'/demo/neko/reading?lang={lang}' in html
+    assert '/demo/neko/horoscope.svg?v=20260722-2' in html
+    page_url = f"http://testserver/demo/neko/reading?lang={lang}"
+    ui = get_neko_demo_ui(lang)
+    assert f'<meta name="description" content="{escape(ui["reading_demo_intro"])}">' in html
+    assert f'<link rel="canonical" href="{page_url}">' in html
+    assert f'<meta property="og:title" content="{escape(ui["reading_demo_title"])}">' in html
+    assert f'<meta property="og:description" content="{escape(ui["reading_demo_intro"])}">' in html
+    assert f'<meta property="og:url" content="{page_url}">' in html
+    expected_ogp = "ogp_acg.jpg" if lang == "ja" else f"ogp_acg_{lang}.jpg"
+    assert f'<meta property="og:image" content="http://testserver/static/{expected_ogp}">' in html
+    assert '.yaml' not in html
+    assert 'prompt.txt' not in html
+    assert '/chart/' not in html
+    assert '/redeem' not in html
+    assert 'personal-edition.zip' not in html
+    assert 'planner.pdf' not in html
+    if lang in {"es", "de"}:
+        assert re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", html) is None
+
+
+def test_neko_reading_demo_defaults_to_existing_resolved_language():
+    response = client.get("/demo/neko/reading")
+    assert response.status_code == 200
+    assert '<html lang="ja">' in response.text
+
+
+def test_neko_reading_demo_does_not_load_yaml_or_customer_chart():
+    with (
+        patch("routes._neko_demo_yaml") as demo_yaml,
+        patch("routes._load_chart_or_404") as load_chart,
+        patch.object(routes.pg_store, "get_chart") as get_chart,
+    ):
+        response = client.get("/demo/neko/reading?lang=en")
+
+    assert response.status_code == 200
+    demo_yaml.assert_not_called()
+    load_chart.assert_not_called()
+    get_chart.assert_not_called()
 
 
 def test_neko_es_de_use_complete_native_dictionaries():

@@ -80,6 +80,8 @@ def test_fetch_original_messages_uses_get_only_and_returns_mime_bytes():
     assert list_request[1]["params"]["q"] == (
         "{from:hello@stores.jp from:emails@mail.etsy.com}"
     )
+    # Archived sales emails must stop consuming the intake window.
+    assert list_request[1]["params"]["labelIds"] == ["INBOX"]
     assert list_request[1]["params"]["maxResults"] == 2
     assert all(call[1]["params"] == {"format": "raw"} for call in session.gets[2:])
 

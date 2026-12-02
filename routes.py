@@ -30,6 +30,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from services import pg_store, stores_mail_sync
+from services.chart_policy import CHART_EXPIRES_DAYS
 from services.personal_edition_delivery import (
     build_free_museum_zip,
     build_personal_acg_html,
@@ -147,6 +148,11 @@ def _public_error_message(exc: Exception, *, fallback: str = "処理に失敗し
     if _is_transient_error(exc):
         return USER_TRANSIENT_ERROR_MESSAGE
     return fallback
+
+
+def _buyer_save_error(exc: Exception, lang: str) -> str:
+    message = redeem_error(lang, "save_failed")
+    return _public_error_message(exc, fallback=message) if lang == "ja" else message
 
 
 def _mark_no_store(response: Response) -> Response:
@@ -577,7 +583,6 @@ PRODUCT_SLUGS = {
     "transit_yaml": "transit-yaml",
 }
 PRODUCT_TYPES_BY_SLUG = {slug: product_type for product_type, slug in PRODUCT_SLUGS.items()}
-CHART_EXPIRES_DAYS = 90
 NO_EXPIRY_CHART_POLICY = "no_expiry"
 SUPPORTED_LANGS = {"ja", "en", "es", "de"}
 
@@ -724,7 +729,7 @@ I18N = {
         "confirm_coordinates": "緯度・経度",
         "submit_loading_button": "生成中です...",
         "submit_loading_title": "鑑定データを生成しています",
-        "submit_loading_desc": "通信状況や初回起動により時間がかかる場合があります。この画面のままお待ちください。",
+        "submit_loading_desc": "作成時間の目安は10〜60秒です。状況により、さらに時間がかかる場合があります。ページを閉じたり、ボタンをもう一度押したりせず、そのままお待ちください。",
         "chart_eyebrow": "AI鑑定データ",
         "analysis_eyebrow": "AI分析データ",
         "chart_title": "さん専用の鑑定データ",
@@ -748,7 +753,7 @@ I18N = {
         "place": "場所",
         "birth_place": "出生地",
         "unknown": "不明",
-        "page_expiry": "このページはURLを知っている人が開けます。有効期限は{expires_label}（発行から90日間）です。",
+        "page_expiry": "このページはURLを知っている人が開けます。有効期限は{expires_label}（通常は発行から365日間）です。",
         "page_no_expiry": "このページはURLを知っている人が開けます。有効期限はありません。",
         "steps_title": "3ステップで鑑定をはじめる",
         "step1_title": "データをAIに渡す",
@@ -918,7 +923,7 @@ I18N = {
         "addon_usage_items": [
             "STORESの購入確認メールに記載された注文番号を入力してください。",
             "小惑星追加は、基本版の出生データを土台に生成します。",
-            "基本版YAML または 90日以内の前回鑑定URLを入力してください。",
+            "基本版YAML または 有効な前回鑑定URLを入力してください。",
             "生成されたaddon YAMLは、基本版YAMLと一緒にAIへ渡して使います。",
             "YAML単体でも、AI鑑定用の全文コピペに追加しても使えます。",
             "貼り付けたYAMLは保存しません。",
@@ -936,7 +941,7 @@ I18N = {
         "base_data_title": "基本データ入力",
         "base_data_hint_transit": "38日トランジット追加は、基本版の出生データを土台に生成します。",
         "base_data_hint_standard": "基本版YAMLまたは前回鑑定URLから出生情報を読み取り、追加部品YAMLだけを生成します。",
-        "previous_chart_url_label": "90日以内の前回鑑定URL",
+        "previous_chart_url_label": "有効な前回鑑定URL",
         "previous_chart_url_placeholder": "https://.../chart/...",
         "previous_chart_url_hint": "前回の鑑定結果ページURLから、ネイタル情報を引き継げます。",
         "base_yaml_label": "YAML貼り付け欄",
@@ -1109,7 +1114,7 @@ I18N = {
         "confirm_coordinates": "Latitude / longitude",
         "submit_loading_button": "Generating...",
         "submit_loading_title": "Generating your AI-readable astrology data",
-        "submit_loading_desc": "This can take a little longer on unstable networks or first startup. Please keep this screen open.",
+        "submit_loading_desc": "Estimated creation time: 10–60 seconds. It may take longer depending on conditions. Keep this page open and do not press the button again.",
         "chart_eyebrow": "AI-readable astrology data",
         "analysis_eyebrow": "AI analysis data",
         "chart_title": "'s AI-readable astrology data",
@@ -1133,7 +1138,7 @@ I18N = {
         "place": "Place",
         "birth_place": "Place of birth",
         "unknown": "Unknown",
-        "page_expiry": "Anyone with this URL can open the page. It expires on {expires_label} (90 days after issue).",
+        "page_expiry": "Anyone with this URL can open the page. It expires on {expires_label} (normally 365 days after issue).",
         "page_no_expiry": "Anyone with this URL can open the page. It does not expire.",
         "steps_title": "Start in 3 steps",
         "step1_title": "Send the data to AI",
@@ -1303,7 +1308,7 @@ I18N = {
         "addon_usage_items": [
             "Enter the order number shown in the STORES purchase confirmation email.",
             "The asteroid add-on is generated on top of the basic birth data.",
-            "Enter either the basic YAML or a previous chart URL from the last 90 days.",
+            "Enter either the basic YAML or a valid previous chart URL.",
             "The generated add-on YAML is used together with the basic YAML when sending it to AI.",
             "You can use the YAML on its own or append it to a full AI-reading prompt.",
             "The pasted YAML is not saved.",
@@ -1321,7 +1326,7 @@ I18N = {
         "base_data_title": "Base data input",
         "base_data_hint_transit": "Transit add-ons are generated on top of the basic birth data.",
         "base_data_hint_standard": "The basic YAML or previous chart URL is used to read the birth data and generate only the add-on YAML.",
-        "previous_chart_url_label": "Previous chart URL within 90 days",
+        "previous_chart_url_label": "Valid previous chart URL",
         "previous_chart_url_placeholder": "https://.../chart/...",
         "previous_chart_url_hint": "You can carry over natal information from the previous chart page URL.",
         "base_yaml_label": "Paste YAML here",
@@ -1517,9 +1522,19 @@ def _product_label_for_lang(product_type: object, lang: str) -> str:
     product_key = str(product_type or "").strip()
     if lang == "ja":
         return _product_label(product_key or None)
+    addon_label = next(
+        (item["label"] for item in _localized_addon_options(lang) if item["value"] == product_key),
+        None,
+    )
+    if addon_label:
+        return addon_label
     if product_key in PRODUCT_CONFIG:
         return str(_localized_product(product_key, lang)["label"])
-    return product_key or "product"
+    return {
+        "en": "purchased product",
+        "es": "producto comprado",
+        "de": "gekauftes Produkt",
+    }.get(lang, "purchased product")
 
 
 def _provider_label_for_lang(provider: str | None, lang: str) -> str:
@@ -2561,6 +2576,8 @@ def _build_birth_location(
     pref_name = prefecture.strip()
     if not pref_name:
         raise ValueError(buyer_error(lang, "prefecture_required"))
+    if pref_name not in PREFECTURE_OPTIONS:
+        raise ValueError(buyer_error(lang, "prefecture_invalid"))
     if birth_place_overseas.strip() or birth_timezone.strip():
         raise ValueError(buyer_error(lang, "domestic_overseas_fields"))
     lat = _parse_optional_float(birth_lat, buyer_error(lang, "latitude"), lang)
@@ -3632,6 +3649,30 @@ def neko_demo_page(request: Request):
     return response
 
 
+@app.get("/demo/neko/reading", response_class=HTMLResponse)
+def neko_demo_reading_page(request: Request):
+    """Serve a permanent, read-only interpretation of the fixed Neko sample."""
+    lang = _resolve_lang(request)
+    page_url = f"{_public_base_url(request)}/demo/neko/reading?lang={lang}"
+    og_image_url = f"{_public_base_url(request)}/static/ogp_acg_{lang}.jpg"
+    if lang == "ja":
+        og_image_url = f"{_public_base_url(request)}/static/ogp_acg.jpg"
+    response = templates.TemplateResponse(
+        "neko_reading_demo.html",
+        {
+            "request": request,
+            "lang": lang,
+            "lang_urls": _lang_urls(request),
+            "page_url": page_url,
+            "og_image_url": og_image_url,
+            "ui": get_neko_demo_ui(lang),
+        },
+    )
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 def _neko_demo_personal_zip(lang: str) -> bytes:
     cached = _neko_demo_personal_zip_cache.get(lang)
     if cached is not None:
@@ -3802,6 +3843,22 @@ def _museum_demo_context(request: Request) -> dict:
         "demo": True,
         "demo_default_lang": "en",
     }
+
+
+def _validate_exact_birth_time(value: str, lang: str = "ja") -> None:
+    """Validate only values the existing YAML calculation cannot consume.
+
+    Keep the historical acceptance of one-digit hours/minutes and additional
+    colon-separated fields because the calculation has always used the first
+    two components.
+    """
+    try:
+        parts = value.strip().split(":")
+        hour, minute = int(parts[0]), int(parts[1])
+    except (IndexError, TypeError, ValueError) as exc:
+        raise ValueError(buyer_error(lang, "exact_time_invalid")) from exc
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        raise ValueError(buyer_error(lang, "exact_time_invalid"))
 
 
 @app.get("/birth-chart-museum/demo", response_class=HTMLResponse)
@@ -5405,7 +5462,7 @@ def redeem_post(
             )
             if existing:
                 return existing
-            return _form_err(_public_error_message(e, fallback="保存に失敗しました。時間をおいて再試行してください。"), status=503)
+            return _form_err(_buyer_save_error(e, lang), status=503)
 
         if not ok:
             existing = _existing_chart_response(
@@ -5446,6 +5503,8 @@ def redeem_post(
             birth_time=birth_time,
             lang=lang,
         )
+        if str(birth_time_info["accuracy"]) == "exact":
+            _validate_exact_birth_time(str(birth_time_info["birth_time"]), lang)
     except Exception as e:
         return _form_err(str(e))
     if product_type == "acg_bundle" and str(birth_time_info["accuracy"]) != "exact":
@@ -5604,7 +5663,7 @@ def redeem_post(
         )
         if existing:
             return existing
-        return _form_err(_public_error_message(e, fallback="保存に失敗しました。時間をおいて再試行してください。"), status=503)
+        return _form_err(_buyer_save_error(e, lang), status=503)
 
     if not ok:
         existing = _existing_chart_response(
@@ -5780,15 +5839,22 @@ def _build_personal_planner_pdf(
     seconds). This is intentionally separate from Personal Edition ZIP creation
     so saving the ZIP never waits for the large planner PDF to render.
     """
-    # Only reuse the stored chart when it actually carries long-term transits;
-    # most charts store `transit_long_term: null`, which would render a planner
-    # with an empty personal layer instead of falling through to a fresh
-    # calculation from the birth inputs below.
+    # Refresh the transit period even when the chart already has long-term data.
+    # Reusing that stored period would freeze the annual update benefit at the
+    # first download. Keep the natal positions, and calculate this month's layer.
     try:
         detail_yaml = build_detail_astrology_yaml(chart["yaml_text"])
         if has_long_term_transits(yaml_text=detail_yaml):
+            planner_yaml = build_planner_yaml_from_natal_yaml(
+                chart_yaml=chart["yaml_text"],
+                lang=lang,
+                months=12,
+                transit_start_date=datetime.now(timezone.utc).replace(
+                    day=1, hour=0, minute=0, second=0, microsecond=0
+                ),
+            )
             return build_planner_pdf_from_yaml(
-                yaml_text=detail_yaml,
+                yaml_text=planner_yaml,
                 lang=lang,
                 months=12,
                 chart_url=chart_url,
@@ -6085,6 +6151,20 @@ def chart_download_zip(request: Request, token: str):
                 "es": ("URL privada de tu carta", "Esta URL tiene fecha de caducidad. Ábrela antes de que caduque.", "Los datos de este ZIP seguirán disponibles después de que caduque la URL."),
                 "de": ("Private Horoskop-URL", "Diese URL hat ein Ablaufdatum. Öffne sie bitte rechtzeitig.", "Die Horoskopdaten in dieser ZIP bleiben nach Ablauf der URL verfügbar."),
             }[lang]
+            if _chart_has_no_expiry(chart):
+                no_expiry_copy = {
+                    "ja": "この鑑定ページURLに有効期限はありません。",
+                    "en": "This private chart URL does not expire.",
+                    "es": "Esta URL privada de la carta no caduca.",
+                    "de": "Diese private Horoskop-URL läuft nicht ab.",
+                }[lang]
+                local_copy = {
+                    "ja": "このZIP内の鑑定データは、端末に保存して利用できます。",
+                    "en": "Save the chart files in this ZIP to your device for local use.",
+                    "es": "Guarda los datos de este ZIP en tu dispositivo para utilizarlos localmente.",
+                    "de": "Speichere die Horoskopdaten dieser ZIP zur lokalen Nutzung auf deinem Gerät.",
+                }[lang]
+                chart_url_copy = (chart_url_copy[0], no_expiry_copy, local_copy)
             zf.writestr(
                 "CHART-PAGE-URL.txt",
                 f"{chart_url_copy[0]}\n"
@@ -7323,7 +7403,7 @@ def _auto_resolve_addon_purchase(
     return "", "", redeem_error(lang, "addon_reference_not_found"), 400, []
 
 
-def _load_addon_base_yaml(base_yaml: str) -> dict:
+def _load_addon_base_yaml(base_yaml: str, lang: str = "ja") -> dict:
     raw_yaml = base_yaml.strip()
     fenced = re.search(r"```(?:yaml|yml)?\s*(.*?)```", raw_yaml, flags=re.I | re.S)
     if fenced:
@@ -7335,12 +7415,9 @@ def _load_addon_base_yaml(base_yaml: str) -> dict:
     try:
         doc = yaml.safe_load(raw_yaml) or {}
     except yaml.YAMLError as exc:
-        raise ValueError(
-            "YAMLとして読み込めません。"
-            "プロンプト文ではなく、version: から始まるYAML本文だけを貼り付けてください。"
-        ) from exc
+        raise ValueError(redeem_error(lang, "addon_yaml_unreadable")) from exc
     if not isinstance(doc, dict):
-        raise ValueError("YAMLの最上位はオブジェクト形式である必要があります。")
+        raise ValueError(redeem_error(lang, "addon_yaml_root_invalid"))
     return doc
 
 
@@ -7353,14 +7430,14 @@ def _float_or_none(value: object) -> float | None:
         return None
 
 
-def _addon_args_from_base_doc(doc: dict) -> dict[str, object]:
+def _addon_args_from_base_doc(doc: dict, lang: str = "ja") -> dict[str, object]:
     input_block = doc.get("input") or {}
     if not isinstance(input_block, dict):
-        raise ValueError("YAML内の input 情報が不正です。")
+        raise ValueError(redeem_error(lang, "addon_yaml_input_invalid"))
 
     birth_date = str(input_block.get("birth_date") or "").strip()
     if not birth_date:
-        raise ValueError("YAML内に input.birth_date がありません。")
+        raise ValueError(redeem_error(lang, "addon_yaml_birth_date_missing"))
 
     calculation_time = str(input_block.get("calculation_time") or "").strip()
     birth_time_value = input_block.get("birth_time")
@@ -7376,7 +7453,7 @@ def _addon_args_from_base_doc(doc: dict) -> dict[str, object]:
     if birth_place_kind == "overseas":
         prefecture = ""
     if not prefecture and (lat is None or lng is None):
-        raise ValueError("海外出生または都道府県なしのYAMLでは input.birth_lat / input.birth_lng が必要です。")
+        raise ValueError(redeem_error(lang, "addon_yaml_coordinates_missing"))
 
     birth_time_block = doc.get("birth_time") or {}
     if not isinstance(birth_time_block, dict):
@@ -7398,24 +7475,24 @@ def _addon_args_from_base_doc(doc: dict) -> dict[str, object]:
     }
 
 
-def _validate_addon_base_doc(doc: dict, addon_type: str) -> None:
+def _validate_addon_base_doc(doc: dict, addon_type: str, lang: str = "ja") -> None:
     systems = doc.get("systems") or {}
     if not isinstance(systems, dict):
-        raise ValueError("YAML内の systems 情報が不正です。")
+        raise ValueError(redeem_error(lang, "addon_yaml_systems_invalid"))
     western = systems.get("western") or {}
     shichu = systems.get("shichusuimei") or {}
 
     if addon_type in {"western_asteroids_addon", "western_31days_transit_addon", "western_long_term_transits_addon"}:
         if not isinstance(western, dict) or not isinstance(western.get("natal"), dict):
-            raise ValueError("western addon には western の基本版YAMLが必要です。")
+            raise ValueError(redeem_error(lang, "addon_yaml_western_required"))
         return
 
     if addon_type == "shichu_fortune_cycles_addon":
         if not isinstance(shichu, dict) or not isinstance(shichu.get("normalized_data"), dict):
-            raise ValueError("shichu addon には shichusuimei の基本版YAMLが必要です。")
+            raise ValueError(redeem_error(lang, "addon_yaml_shichu_required"))
         return
 
-    raise ValueError("未対応のaddon種別です。")
+    raise ValueError(redeem_error(lang, "addon_unsupported"))
 
 
 def _build_addon_yaml_from_base(
@@ -7423,9 +7500,10 @@ def _build_addon_yaml_from_base(
     addon_type: str,
     *,
     transit_start_date: datetime | None = None,
+    lang: str = "ja",
 ) -> str:
-    _validate_addon_base_doc(doc, addon_type)
-    args = _addon_args_from_base_doc(doc)
+    _validate_addon_base_doc(doc, addon_type, lang)
+    args = _addon_args_from_base_doc(doc, lang)
     if addon_type == "western_asteroids_addon":
         yaml_text, _prompt_text, _addon_doc = build_asteroid_addon_yaml(**args)
         return yaml_text
@@ -7455,9 +7533,9 @@ ASTEROID_ADDON_CHART_PROMPT = """あなたは西洋占星術の鑑定者です�
 """
 
 
-def _build_asteroid_addon_from_base(doc: dict) -> tuple[str, str, dict, str, str, dict]:
-    _validate_addon_base_doc(doc, "western_asteroids_addon")
-    args = _addon_args_from_base_doc(doc)
+def _build_asteroid_addon_from_base(doc: dict, lang: str = "ja") -> tuple[str, str, dict, str, str, dict]:
+    _validate_addon_base_doc(doc, "western_asteroids_addon", lang)
+    args = _addon_args_from_base_doc(doc, lang)
     addon_yaml_text, addon_prompt_text, addon_doc = build_asteroid_addon_yaml(**args)
 
     chart_doc = copy.deepcopy(doc)
@@ -7504,9 +7582,10 @@ def _build_transit_addon_from_base(
     extra_meta: dict[str, object] | None = None,
     extra_options: dict[str, object] | None = None,
     extra_root: dict[str, object] | None = None,
+    lang: str = "ja",
 ) -> tuple[str, str, dict, str, str, dict]:
-    _validate_addon_base_doc(doc, "western_31days_transit_addon")
-    args = _addon_args_from_base_doc(doc)
+    _validate_addon_base_doc(doc, "western_31days_transit_addon", lang)
+    args = _addon_args_from_base_doc(doc, lang)
     addon_yaml_text, addon_prompt_text, addon_doc = build_31days_transit_addon_yaml(
         **args,
         transit_start_date=transit_start_date,
@@ -7588,9 +7667,10 @@ def _build_long_term_transits_addon_from_base(
     doc: dict,
     *,
     transit_start_date: datetime,
+    lang: str = "ja",
 ) -> tuple[str, str, dict, str, str, dict]:
-    _validate_addon_base_doc(doc, "western_long_term_transits_addon")
-    args = _addon_args_from_base_doc(doc)
+    _validate_addon_base_doc(doc, "western_long_term_transits_addon", lang)
+    args = _addon_args_from_base_doc(doc, lang)
     _full_yaml_text, _prompt_text, full_doc = build_product_yaml(
         **args,
         include_asteroids=False,
@@ -7759,54 +7839,60 @@ def _shift_years(value: date, years: int) -> date:
         return value.replace(month=2, day=28, year=value.year + years)
 
 
-def _parse_transit_start_date(value: str) -> datetime:
+def _parse_transit_start_date(value: str, lang: str = "ja") -> datetime:
     raw = (value or "").strip()
     if not raw:
-        raise ValueError("開始日を入力してください。現在日から前後5年以内の日付を指定できます。")
+        raise ValueError(redeem_error(lang, "addon_start_date_required"))
     try:
         selected = date.fromisoformat(raw)
     except ValueError as exc:
-        raise ValueError("開始日の形式が不正です。YYYY-MM-DD で入力してください。") from exc
+        raise ValueError(redeem_error(lang, "addon_start_date_format")) from exc
 
     today_jst = datetime.now(ZoneInfo("Asia/Tokyo")).date()
     min_date = _shift_years(today_jst, -5)
     max_date = _shift_years(today_jst, 5)
     if not (min_date <= selected <= max_date):
-        raise ValueError(
-            f"開始日は現在日から前後5年以内で指定してください。"
-            f"{min_date.isoformat()}〜{max_date.isoformat()} の範囲で選び直してください。"
-        )
+        raise ValueError(redeem_error(
+            lang,
+            "addon_start_date_range",
+            min_date=min_date.isoformat(),
+            max_date=max_date.isoformat(),
+        ))
     return datetime(selected.year, selected.month, selected.day, tzinfo=ZoneInfo("Asia/Tokyo"))
 
 
-def _load_addon_base_doc_from_previous_chart_url(previous_chart_url: str, addon_type: str = "western_31days_transit_addon") -> dict:
+def _load_addon_base_doc_from_previous_chart_url(
+    previous_chart_url: str,
+    addon_type: str = "western_31days_transit_addon",
+    lang: str = "ja",
+) -> dict:
     raw_url = (previous_chart_url or "").strip()
     try:
         parsed = urlparse(raw_url)
     except ValueError as exc:
-        raise ValueError("前回鑑定URLを読み取れません。鑑定結果ページのURLをそのまま貼り付けてください。") from exc
+        raise ValueError(redeem_error(lang, "addon_url_unreadable")) from exc
 
     if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("前回鑑定URLが不正です。https:// から始まる鑑定結果ページのURLを貼り付けてください。")
+        raise ValueError(redeem_error(lang, "addon_url_invalid"))
 
     token_match = re.fullmatch(r"/chart/([A-Za-z0-9_-]{20,120})(?:\.yaml)?/?", parsed.path or "")
     if not token_match:
-        raise ValueError("前回鑑定URLが不正です。鑑定結果ページのURLをそのまま貼り付けてください。")
+        raise ValueError(redeem_error(lang, "addon_url_path_invalid"))
 
     token = token_match.group(1)
     chart = pg_store.get_chart(token, include_svgs=False)
     if not chart:
-        raise ValueError("前回鑑定URLが見つかりません。90日以内の有効な鑑定結果URLを入力してください。")
+        raise ValueError(redeem_error(lang, "addon_url_not_found"))
 
     expires_at = _chart_expiry(chart)
     if expires_at and datetime.now(timezone.utc) >= expires_at:
-        raise ValueError("前回鑑定URLの有効期限が切れています。基本版YAMLを貼り付けるか、90日以内の鑑定結果URLを入力してください。")
+        raise ValueError(redeem_error(lang, "addon_url_expired"))
 
-    doc = _load_addon_base_yaml(str(chart.get("yaml_text") or ""))
+    doc = _load_addon_base_yaml(str(chart.get("yaml_text") or ""), lang)
     try:
-        _validate_addon_base_doc(doc, addon_type)
+        _validate_addon_base_doc(doc, addon_type, lang)
     except ValueError as exc:
-        raise ValueError("このURLにはaddonに使えるネイタル情報がありません。基本版ホロスコープのYAMLまたはURLを入力してください。") from exc
+        raise ValueError(redeem_error(lang, "addon_url_incompatible")) from exc
     return doc
 
 
@@ -8537,7 +8623,9 @@ def addon_generate(
         "transit_start_date": transit_start_date,
     }
     if addon_type not in {item["value"] for item in ADDON_FORM_OPTIONS}:
-        return _addon_form_response(request, form=form, error="addon種別が不正です。", status_code=400)
+        return _addon_form_response(
+            request, form=form, error=redeem_error(lang, "addon_type_invalid"), status_code=400
+        )
     requested_provider = (order_provider or "").strip().lower()
     payhip_metadata: dict[str, str] = {}
     order_code_for_redeem = order_code
@@ -8606,13 +8694,13 @@ def addon_generate(
                 return _addon_form_response(
                     request,
                     form=form,
-                    error="基本版YAML または 90日以内の前回鑑定URLを入力してください。入力後、もう一度生成してください。",
+                    error=redeem_error(lang, "addon_base_required"),
                     status_code=400,
                 )
             doc = (
-                _load_addon_base_yaml(base_yaml)
+                _load_addon_base_yaml(base_yaml, lang)
                 if base_yaml.strip()
-                else _load_addon_base_doc_from_previous_chart_url(previous_chart_url, addon_type)
+                else _load_addon_base_doc_from_previous_chart_url(previous_chart_url, addon_type, lang)
             )
             (
                 _addon_yaml_text,
@@ -8621,7 +8709,7 @@ def addon_generate(
                 chart_yaml_text,
                 chart_prompt_text,
                 chart_doc,
-            ) = _build_asteroid_addon_from_base(doc)
+            ) = _build_asteroid_addon_from_base(doc, lang)
             chart_payload = _asteroid_addon_chart_payload(
                 yaml_text=chart_yaml_text,
                 prompt_text=chart_prompt_text,
@@ -8647,15 +8735,15 @@ def addon_generate(
                 return _addon_form_response(
                     request,
                     form=form,
-                    error="基本版YAML または 90日以内の前回鑑定URLを入力してください。入力後、もう一度生成してください。",
+                    error=redeem_error(lang, "addon_base_required"),
                     status_code=400,
                 )
             doc = (
-                _load_addon_base_yaml(base_yaml)
+                _load_addon_base_yaml(base_yaml, lang)
                 if base_yaml.strip()
-                else _load_addon_base_doc_from_previous_chart_url(previous_chart_url, addon_type)
+                else _load_addon_base_doc_from_previous_chart_url(previous_chart_url, addon_type, lang)
             )
-            start_dt = _parse_transit_start_date(transit_start_date)
+            start_dt = _parse_transit_start_date(transit_start_date, lang)
             (
                 result_yaml,
                 _addon_prompt_text,
@@ -8666,6 +8754,7 @@ def addon_generate(
             ) = _build_transit_addon_from_base(
                 doc,
                 transit_start_date=start_dt,
+                lang=lang,
             )
             chart_payload = _transit_addon_chart_payload(
                 yaml_text=chart_yaml_text,
@@ -8693,15 +8782,15 @@ def addon_generate(
                 return _addon_form_response(
                     request,
                     form=form,
-                    error="基本版YAML または 90日以内の前回鑑定URLを入力してください。入力後、もう一度生成してください。",
+                    error=redeem_error(lang, "addon_base_required"),
                     status_code=400,
                 )
             doc = (
-                _load_addon_base_yaml(base_yaml)
+                _load_addon_base_yaml(base_yaml, lang)
                 if base_yaml.strip()
-                else _load_addon_base_doc_from_previous_chart_url(previous_chart_url, addon_type)
+                else _load_addon_base_doc_from_previous_chart_url(previous_chart_url, addon_type, lang)
             )
-            start_dt = _parse_transit_start_date(transit_start_date)
+            start_dt = _parse_transit_start_date(transit_start_date, lang)
             (
                 result_yaml,
                 _addon_prompt_text,
@@ -8712,6 +8801,7 @@ def addon_generate(
             ) = _build_long_term_transits_addon_from_base(
                 doc,
                 transit_start_date=start_dt,
+                lang=lang,
             )
             chart_payload = _long_term_transits_addon_chart_payload(
                 yaml_text=chart_yaml_text,
@@ -8735,9 +8825,11 @@ def addon_generate(
             )
             return RedirectResponse(_chart_redirect_url(token, lang=lang), status_code=303)
         if not base_yaml.strip():
-            return _addon_form_response(request, form=form, error="基本版YAMLを貼り付けてください。", status_code=400)
-        doc = _load_addon_base_yaml(base_yaml)
-        result_yaml = _build_addon_yaml_from_base(doc, addon_type)
+            return _addon_form_response(
+                request, form=form, error=redeem_error(lang, "addon_yaml_required"), status_code=400
+            )
+        doc = _load_addon_base_yaml(base_yaml, lang)
+        result_yaml = _build_addon_yaml_from_base(doc, addon_type, lang=lang)
         _redeem_addon_order_or_raise(
             order_code_for_redeem,
             order_provider_for_redeem,
@@ -8908,7 +9000,7 @@ def _chart_expiry(chart: dict) -> datetime | None:
 
 def _chart_expiry_label(expires_at: datetime | None) -> str:
     if not expires_at:
-        return "発行から90日間"
+        return "発行から365日間"
     dt = expires_at.astimezone(ZoneInfo("Asia/Tokyo"))
     return f"{dt.year}年{dt.month}月{dt.day}日 {dt.hour:02d}:{dt.minute:02d}まで"
 
@@ -9044,7 +9136,7 @@ def _chart_zip_readme(chart: dict, *, lang: str = "ja") -> str:
                 "title": "nanami-products chart data archive",
                 "intro": "This ZIP keeps a local copy of your chart data.",
                 "expiry_none": "The private chart URL does not expire.",
-                "expiry": "The private chart URL is available for 90 days after issuance. The files in this ZIP remain usable afterwards.",
+                "expiry": "The private chart URL is normally available for 365 days after issuance. Check the page for its expiration date. The files in this ZIP remain usable afterwards.",
                 "files": "Main files",
                 "items": ["ai_paste.txt — recommended text to paste into an AI", "detail.yaml — compact chart data for ordinary readings", "full.yaml — complete data for storage and verification", "prompt.txt — instructions for interpreting the YAML"],
                 "tip": "For a quick reading, use ai_paste.txt. Use full.yaml when you need every calculated detail.",
@@ -9054,7 +9146,7 @@ def _chart_zip_readme(chart: dict, *, lang: str = "ja") -> str:
                 "title": "Archivo de datos de la carta de nanami-products",
                 "intro": "Este ZIP guarda una copia local de los datos de tu carta.",
                 "expiry_none": "La URL privada de la carta no caduca.",
-                "expiry": "La URL privada de la carta está disponible durante 90 días desde su emisión. Los archivos del ZIP seguirán siendo utilizables después.",
+                "expiry": "La URL privada de la carta suele estar disponible durante 365 días desde su emisión. Consulta la fecha de caducidad en la página. Los archivos del ZIP seguirán siendo utilizables después.",
                 "files": "Archivos principales",
                 "items": ["ai_paste.txt — texto recomendado para pegar en una IA", "detail.yaml — datos compactos para una lectura habitual", "full.yaml — datos completos para guardar y verificar", "prompt.txt — instrucciones para interpretar el YAML"],
                 "tip": "Para una lectura rápida, usa ai_paste.txt. Usa full.yaml cuando necesites todos los detalles calculados.",
@@ -9064,7 +9156,7 @@ def _chart_zip_readme(chart: dict, *, lang: str = "ja") -> str:
                 "title": "nanami-products – Archiv deiner Horoskopdaten",
                 "intro": "Diese ZIP-Datei enthält eine lokale Kopie deiner Horoskopdaten.",
                 "expiry_none": "Die private Horoskop-URL läuft nicht ab.",
-                "expiry": "Die private Horoskop-URL ist 90 Tage ab Ausstellung verfügbar. Die Dateien in dieser ZIP bleiben danach nutzbar.",
+                "expiry": "Die private Horoskop-URL ist normalerweise 365 Tage ab Ausstellung verfügbar. Das Ablaufdatum steht auf der Seite. Die Dateien in dieser ZIP bleiben danach nutzbar.",
                 "files": "Wichtige Dateien",
                 "items": ["ai_paste.txt — empfohlener Text zum Einfügen in eine KI", "detail.yaml — kompakte Daten für gewöhnliche Deutungen", "full.yaml — vollständige Daten zur Aufbewahrung und Prüfung", "prompt.txt — Anweisungen zur Deutung der YAML-Daten"],
                 "tip": "Für eine schnelle Deutung verwende ai_paste.txt. Nutze full.yaml, wenn du alle berechneten Details brauchst.",
@@ -9078,7 +9170,7 @@ def _chart_zip_readme(chart: dict, *, lang: str = "ja") -> str:
     expiry_line = (
         "共有URLに有効期限はありません。"
         if no_expiry
-        else f"共有URLの有効期限は発行から90日間です。{expires_label} を過ぎると、このデータページは開けなくなります。"
+        else f"共有URLの有効期限は通常、発行から365日間です。{expires_label} を過ぎると、このデータページは開けなくなります。"
     )
     options = chart.get("options") or {}
     product_type = _chart_product_type(options)

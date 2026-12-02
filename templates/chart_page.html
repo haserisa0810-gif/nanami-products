@@ -420,6 +420,29 @@
       box-shadow: none;
     }
     .download-primary:hover { background: var(--gold-bg); }
+    .planner-card {
+      margin-top: 18px;
+      border: 1px solid var(--gold-dim);
+      border-radius: 16px;
+      background: var(--card2);
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .planner-card h2 {
+      margin: 0;
+      font-size: .95rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .planner-card-lead {
+      margin: 0;
+      color: var(--body);
+      font-size: .86rem;
+      line-height: 1.8;
+    }
+    .planner-card .hint { margin: 0; }
+    .planner-button { font-weight: 600; }
     .advanced-downloads {
       margin-top: 2px;
       border-top: 1px solid var(--border);
@@ -798,7 +821,13 @@
         <section class="notice-box soft time-accuracy-card">
           <p class="mini-label">{{ t["time_accuracy_label"] }}</p>
           <strong>{{ birth_time_notice.short }}</strong>
+          {% if lang == "ja" %}
+          <p>
+            出生時刻が後から判明した場合、ハウス・ASC/MCを含む正確な再計算が必要です。時刻の修正・再発行（時刻のみ変更可）は、購入したショップからお問い合わせください。
+          </p>
+          {% else %}
           <p>{{ t.birth_time_reissue }}{% if birth_time_reissue_url %} <a href="{{ birth_time_reissue_url }}" target="_blank" rel="noopener">{{ t.birth_time_reissue_link }}</a>{% endif %}</p>
+          {% endif %}
         </section>
         {% endif %}
         <p class="hint">{% if chart_has_no_expiry %}{{ t.page_no_expiry }}{% else %}{{ t.page_expiry.format(expires_label=expires_label) }}{% endif %}</p>
@@ -952,6 +981,85 @@
       </details>
       {% endif %}
 
+      {% if planner_pdf_url %}
+      <section class="planner-card" id="planner-card" aria-labelledby="planner-card-title">
+        <h2 id="planner-card-title">{{ t.planner_card_title }}</h2>
+        <p class="planner-card-lead">{{ t.planner_card_lead }}</p>
+        {% if planner_holiday_countries %}
+        <label for="planner-holiday-country"><strong>{{ t.planner_holiday_country }}</strong></label>
+        <select id="planner-holiday-country" style="width:100%;max-width:360px;margin:8px 0 10px;padding:10px;border-radius:8px">
+          {% for country in planner_holiday_countries %}
+          <option value="{{ country.code }}">{{ country.name }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint">{{ t.planner_holiday_country_hint }}</p>
+        {% endif %}
+        <a class="download-primary planner-button" id="personal-planner-button" href="{{ planner_pdf_url }}" download>
+          {{ t.create_planner }}
+        </a>
+        <p class="hint" id="personal-planner-hint">
+          {{ t.planner_hint }}
+        </p>
+        <p class="hint" id="personal-planner-save-hint">{{ t.planner_save_hint }}</p>
+        <script>
+          // Building the planner takes ~13s of server CPU. Without feedback
+          // buyers assume the click failed and click again, and each extra
+          // click is another full 432-page build competing for the same CPU.
+          (() => {
+            const button = document.getElementById('personal-planner-button');
+            const hint = document.getElementById('personal-planner-hint');
+            const country = document.getElementById('planner-holiday-country');
+            if (!button || !hint) return;
+            const baseUrl = button.href;
+            const updateCountry = () => {
+              if (!country) return;
+              const url = new URL(baseUrl, window.location.href);
+              url.searchParams.set('holiday_country', country.value);
+              button.href = url.toString();
+            };
+            if (country) {
+              country.addEventListener('change', updateCountry);
+              updateCountry();
+            }
+            const idleLabel = button.textContent.trim();
+            const idleHint = hint.textContent.trim();
+            const text = {
+              building: {{ t.planner_building | tojson }},
+              buildingHint: {{ t.planner_building_hint | tojson }}
+            };
+            let building = false;
+            const release = () => {
+              if (!building) return;
+              building = false;
+              button.removeAttribute('aria-busy');
+              button.classList.remove('is-busy');
+              button.textContent = idleLabel;
+              hint.textContent = idleHint;
+            };
+            // The link stays a normal download: fetching the PDF and then
+            // clicking a generated <a> loses the user-gesture context, which
+            // Safari on iOS blocks. So let the browser download it natively
+            // and only guard against repeat clicks here.
+            button.addEventListener('click', (event) => {
+              if (building) {
+                event.preventDefault();
+                return;
+              }
+              building = true;
+              button.setAttribute('aria-busy', 'true');
+              button.classList.add('is-busy');
+              button.textContent = text.building;
+              hint.textContent = text.buildingHint;
+              // A download never fires an event on this page, so lift the
+              // guard once the build window has passed or the tab is used again.
+              window.setTimeout(release, 45000);
+              window.addEventListener('focus', release, { once: true });
+            });
+          })();
+        </script>
+      </section>
+      {% endif %}
+
       <details class="detail-box" id="save-data-box">
         <summary>{{ t.save_data }}</summary>
         <div class="detail-body">
@@ -996,79 +1104,6 @@
             <a class="download-primary" id="acg-bundle-button" href="{{ personal_acg_url }}" target="_blank" rel="noopener">
               {{ t.view_acg_map }}
             </a>
-            {% endif %}
-            {% if planner_pdf_url %}
-            {% if planner_holiday_countries %}
-            <label for="planner-holiday-country"><strong>{{ t.planner_holiday_country }}</strong></label>
-            <select id="planner-holiday-country" style="width:100%;max-width:360px;margin:8px 0 10px;padding:10px;border-radius:8px">
-              {% for country in planner_holiday_countries %}
-              <option value="{{ country.code }}">{{ country.name }}</option>
-              {% endfor %}
-            </select>
-            <p class="hint">{{ t.planner_holiday_country_hint }}</p>
-            {% endif %}
-            <a class="download-primary" id="personal-planner-button" href="{{ planner_pdf_url }}" download>
-              {{ t.create_planner }}
-            </a>
-            <p class="hint" id="personal-planner-hint">
-              {{ t.planner_hint }}
-            </p>
-            <script>
-              // Building the planner takes ~13s of server CPU. Without feedback
-              // buyers assume the click failed and click again, and each extra
-              // click is another full 432-page build competing for the same CPU.
-              (() => {
-                const button = document.getElementById('personal-planner-button');
-                const hint = document.getElementById('personal-planner-hint');
-                const country = document.getElementById('planner-holiday-country');
-                if (!button || !hint) return;
-                const baseUrl = button.href;
-                const updateCountry = () => {
-                  if (!country) return;
-                  const url = new URL(baseUrl, window.location.href);
-                  url.searchParams.set('holiday_country', country.value);
-                  button.href = url.toString();
-                };
-                if (country) {
-                  country.addEventListener('change', updateCountry);
-                  updateCountry();
-                }
-                const idleLabel = button.textContent.trim();
-                const idleHint = hint.textContent.trim();
-                const text = {
-                  building: {{ t.planner_building | tojson }},
-                  buildingHint: {{ t.planner_building_hint | tojson }}
-                };
-                let building = false;
-                const release = () => {
-                  if (!building) return;
-                  building = false;
-                  button.removeAttribute('aria-busy');
-                  button.classList.remove('is-busy');
-                  button.textContent = idleLabel;
-                  hint.textContent = idleHint;
-                };
-                // The link stays a normal download: fetching the PDF and then
-                // clicking a generated <a> loses the user-gesture context, which
-                // Safari on iOS blocks. So let the browser download it natively
-                // and only guard against repeat clicks here.
-                button.addEventListener('click', (event) => {
-                  if (building) {
-                    event.preventDefault();
-                    return;
-                  }
-                  building = true;
-                  button.setAttribute('aria-busy', 'true');
-                  button.classList.add('is-busy');
-                  button.textContent = text.building;
-                  hint.textContent = text.buildingHint;
-                  // A download never fires an event on this page, so lift the
-                  // guard once the build window has passed or the tab is used again.
-                  window.setTimeout(release, 45000);
-                  window.addEventListener('focus', release, { once: true });
-                });
-              })();
-            </script>
             {% endif %}
             <a class="download-primary" id="zip-download-button" href="{{ download_zip_url }}" download>
               {% if is_personal_edition %}{{ t.download_complete_zip }}{% else %}{{ t.save_zip }}{% endif %}

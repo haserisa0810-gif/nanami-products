@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ ui.reading_demo_title }}</title>
+  <meta name="description" content="{{ ui.reading_demo_intro }}">
+  <link rel="canonical" href="{{ page_url }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ ui.reading_demo_title }}">
+  <meta property="og:description" content="{{ ui.reading_demo_intro }}">
+  <meta property="og:url" content="{{ page_url }}">
+  <meta property="og:image" content="{{ og_image_url }}">
+  <style>
+    :root{--ink:#f5f1e7;--muted:#abb3c7;--night:#071025;--panel:#101b3b;--gold:#d6ad28;--line:rgba(214,173,40,.3)}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,#162655 0,#071025 48%,#040918 100%);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.65;min-height:100vh}
+    main{width:min(1040px,calc(100% - 32px));margin:auto;padding:28px 0 64px}.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:26px}.back,.language-switcher a{color:var(--muted);text-decoration:none}.back:hover,.language-switcher a:hover{color:var(--ink)}.language-switcher{display:flex;gap:7px}.language-switcher a{border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:.85rem}.language-switcher a.active{background:var(--gold);color:var(--night)}
+    .hero{text-align:center;margin:0 auto 30px;max-width:760px}.tag{display:inline-block;color:var(--gold);font-weight:800;font-size:.78rem;letter-spacing:.1em}.hero h1{font-family:Georgia,serif;font-size:clamp(2rem,6vw,3.6rem);line-height:1.12;margin:10px 0}.hero p{color:var(--muted);margin:0 auto}.facts{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:18px}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:.86rem;color:var(--muted)}
+    .layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr);gap:24px;align-items:start}.chart{background:#f7f3e9;border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.28)}.chart img{display:block;width:100%;height:auto}.reading{background:rgba(16,27,59,.92);border:1px solid var(--line);border-radius:22px;padding:clamp(22px,4vw,38px);box-shadow:0 24px 60px rgba(0,0,0,.22)}.reading h2{font-family:Georgia,serif;font-size:clamp(1.65rem,4vw,2.5rem);line-height:1.2;margin:8px 0 24px}.item{border-top:1px solid rgba(214,173,40,.18);padding:18px 0}.item:first-of-type{border-top:0;padding-top:0}.item h3{color:#ead37c;margin:0 0 6px}.item p{color:var(--muted);margin:0}.disclaimer{margin:24px 0 0;padding:16px;border:1px dashed rgba(171,179,199,.5);border-radius:12px;color:var(--muted);font-size:.9rem}
+    @media(max-width:760px){.layout{grid-template-columns:1fr}.topbar{align-items:flex-start;flex-direction:column}.chart{max-width:540px;margin:auto}}
+  </style>
+</head>
+<body>
+  <main>
+    <nav class="topbar" aria-label="Language">
+      <a class="back" href="/demo/neko?lang={{ lang }}">← {{ ui.back_to_demo }}</a>
+      <span class="language-switcher"><a href="{{ lang_urls.ja }}" class="{% if lang == 'ja' %}active{% endif %}">JA</a><a href="{{ lang_urls.en }}" class="{% if lang == 'en' %}active{% endif %}">EN</a><a href="{{ lang_urls.es }}" class="{% if lang == 'es' %}active{% endif %}">ES</a><a href="{{ lang_urls.de }}" class="{% if lang == 'de' %}active{% endif %}">DE</a></span>
+    </nav>
+
+    <header class="hero">
+      <span class="tag">{{ ui.read_only }}</span>
+      <h1>{{ ui.name }}</h1>
+      <p>{{ ui.reading_demo_intro }}</p>
+      <div class="facts"><span class="pill">{{ ui.date }}</span><span class="pill">{{ ui.place }}</span><span class="pill">{{ ui.fictional }}</span></div>
+    </header>
+
+    <div class="layout">
+      <figure class="chart"><img src="/demo/neko/horoscope.svg?v=20260722-2" alt="{{ ui.chart_alt }}"></figure>
+      <article class="reading">
+        <span class="tag">{{ ui.reading_tag }}</span>
+        <h2>{{ ui.reading_title }}</h2>
+        <section class="item"><h3>{{ ui.core }}</h3><p>{{ ui.core_body }}</p></section>
+        <section class="item"><h3>{{ ui.rhythm }}</h3><p>{{ ui.rhythm_body }}</p></section>
+        <section class="item"><h3>{{ ui.growth }}</h3><p>{{ ui.growth_body }}</p></section>
+        <p class="disclaimer">{{ ui.sample_disclaimer }}</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>
