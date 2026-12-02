@@ -410,6 +410,59 @@ def test_planner_holiday_selector_is_hidden_until_all_locales_are_ready(monkeypa
         assert 'id="planner-holiday-country"' not in response.text
 
 
+@pytest.mark.parametrize(
+    ("lang", "title"),
+    [
+        ("ja", "1年デジタルプランナー（トランジット手帳）"),
+        ("en", "Your 1-Year Digital Planner (Transit Planner)"),
+        ("es", "Tu planificador digital de 12 meses"),
+        ("de", "Dein digitaler 12-Monats-Planer"),
+    ],
+)
+def test_planner_button_has_its_own_visible_card_outside_save_section(monkeypatch, lang, title):
+    # Buyers could not find the planner while it sat inside the collapsed
+    # "save your data" section, so it must stay in its own always-open card.
+    chart = {
+        "yaml_text": yaml.safe_dump({
+            "product": {"type": "western_full", "options": {
+                "western_natal": True, "transit_31days_summary": True,
+            }},
+            "systems": {"western": {"natal": {"planets": {"Sun": {}}}}},
+        }),
+        "prompt_text": "prompt",
+        "options": {
+            "product_type": "western_full",
+            "product_locale": lang,
+            "western_natal": True,
+            "transit_31days_summary": True,
+        },
+    }
+    monkeypatch.setattr(routes, "_load_chart_or_404", lambda token, include_svgs=True: chart)
+    html = client.get(f"/chart/planner-card-token?lang={lang}").text
+
+    card = html.index('id="planner-card"')
+    button = html.index('id="personal-planner-button"')
+    save_box = html.index('id="save-data-box"')
+    assert card < button < save_box
+    assert html.count('id="personal-planner-button"') == 1
+    assert title in html
+    assert 'id="personal-planner-save-hint"' in html
+
+
+def test_basic_chart_has_no_planner_card(monkeypatch):
+    chart = {
+        "yaml_text": yaml.safe_dump({
+            "product": {"type": "western_basic", "options": {"western_natal": True}},
+            "systems": {"western": {"natal": {"planets": {}}}},
+        }),
+        "prompt_text": "prompt",
+        "options": {"product_type": "western_basic", "product_locale": "ja"},
+    }
+    monkeypatch.setattr(routes, "_load_chart_or_404", lambda token, include_svgs=True: chart)
+    html = client.get("/chart/basic-token?lang=ja").text
+    assert 'id="planner-card"' not in html
+
+
 def test_public_acg_ai_export_has_spanish_and_german_copy():
     source = Path("templates/acg_map.html").read_text(encoding="utf-8")
     assert 'AI_EXPORT = LANG === "es"' in source
