@@ -1155,6 +1155,11 @@
             <p class="hint">{{ t.page_url_hint }}</p>
           </div>
           <div class="save-data-panel">
+            {% if planner_pdf_url %}
+            <p class="hint" id="planner-moved-note">
+              {{ t.planner_moved_note }} <a href="#planner-card">{{ t.planner_moved_link }}</a>
+            </p>
+            {% endif %}
             {% if hoshiyomi_app_url %}
             <a class="download-primary" id="hoshiyomi-app-button" href="{{ hoshiyomi_app_url }}" target="_blank" rel="noopener">
               {{ t.open_hoshiyomi }}

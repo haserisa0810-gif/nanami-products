@@ -447,6 +447,10 @@ def test_planner_button_has_its_own_visible_card_outside_save_section(monkeypatc
     assert html.count('id="personal-planner-button"') == 1
     assert title in html
     assert 'id="personal-planner-save-hint"' in html
+    # Buyers told to look in the save section still find a way to the card.
+    moved = html.index('id="planner-moved-note"')
+    assert save_box < moved
+    assert 'href="#planner-card"' in html[moved:moved + 400]
 
 
 def test_basic_chart_has_no_planner_card(monkeypatch):
@@ -461,6 +465,7 @@ def test_basic_chart_has_no_planner_card(monkeypatch):
     monkeypatch.setattr(routes, "_load_chart_or_404", lambda token, include_svgs=True: chart)
     html = client.get("/chart/basic-token?lang=ja").text
     assert 'id="planner-card"' not in html
+    assert 'id="planner-moved-note"' not in html
 
 
 def test_public_acg_ai_export_has_spanish_and_german_copy():
