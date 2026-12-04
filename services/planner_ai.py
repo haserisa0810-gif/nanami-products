@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from services.location import stored_birth_coordinates
 from services.yaml_exporter import build_transit_for_profile
 
 
@@ -91,10 +92,10 @@ def build_daily_ai_prompt(*, chart_yaml: str, target_date: date, lang: str = "ja
     natal = western.get("natal") or {}
     natal_bodies = natal.get("bodies") or {}
     natal_houses = natal.get("houses") or {}
-    lat = source.get("birth_lat")
-    lng = source.get("birth_lng")
-    if not natal_bodies or lat is None or lng is None:
+    coords = stored_birth_coordinates(source)
+    if not natal_bodies or coords is None:
         raise ValueError("chart YAML is missing stored natal data or birth coordinates")
+    lat, lng = coords
     start = datetime.combine(target_date, datetime.min.time(), tzinfo=ZoneInfo(tz_name))
     transit = build_transit_for_profile(
         profile="standard",

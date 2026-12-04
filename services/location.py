@@ -94,3 +94,24 @@ def resolve_prefecture(prefecture: str | None) -> tuple[str, float, float]:
     if not coords:
         raise ValueError(f"都道府県の座標が未登録です: {prefecture}")
     return name, coords[0], coords[1]
+
+
+def stored_birth_coordinates(source: dict) -> tuple[float, float] | None:
+    """Birth coordinates from a stored chart's ``input`` block, or None.
+
+    Charts created before 2026-05-14 stored only the prefecture, and their
+    natal chart was calculated from that prefecture's coordinates. Fall back
+    to the same coordinates so those charts can still build a planner.
+    """
+    lat = source.get("birth_lat")
+    lng = source.get("birth_lng")
+    if lat is not None and lng is not None:
+        return float(lat), float(lng)
+    prefecture = source.get("prefecture")
+    if not prefecture:
+        return None
+    try:
+        _name, lat, lng = resolve_prefecture(str(prefecture))
+    except ValueError:
+        return None
+    return lat, lng

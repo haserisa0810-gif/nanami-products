@@ -66,7 +66,13 @@ from services.buyer_input_locales import (
 from services.chart_svg import build_horoscope_svg_from_yaml, has_asteroid_svg_data
 from services.shichu_full_form_locales import shichu_full_form_text
 from services.api_yaml import build_handoff_yaml
-from services.location import PREFECTURE_OPTIONS, prefecture_full_name, resolve_municipality, resolve_prefecture
+from services.location import (
+    PREFECTURE_OPTIONS,
+    prefecture_full_name,
+    resolve_municipality,
+    resolve_prefecture,
+    stored_birth_coordinates,
+)
 from services.light_yaml import (
     build_base_astrology_yaml,
     build_detail_astrology_yaml,
@@ -5989,10 +5995,14 @@ def _build_personal_planner_pdf(
         doc = yaml.safe_load(chart["yaml_text"]) or {}
         source = (doc.get("input") or {}) if isinstance(doc, dict) else {}
         birth_date = str(source.get("birth_date") or "").strip()
-        birth_lat = source.get("birth_lat")
-        birth_lng = source.get("birth_lng")
-        if not birth_date or birth_lat is None or birth_lng is None:
+        coords = stored_birth_coordinates(source)
+        if not birth_date or coords is None:
+            logger.warning(
+                "personal_planner_missing_birth_inputs token=%s has_date=%s has_coords=%s",
+                chart.get("token"), bool(birth_date), coords is not None,
+            )
             return None
+        birth_lat, birth_lng = coords
         return build_planner_pdf(
             title=source.get("title") or chart.get("buyer_name"),
             birth_date=birth_date,
