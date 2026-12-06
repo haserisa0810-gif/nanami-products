@@ -95,3 +95,31 @@ URL は `https://` で始まるものだけ使う。価格はコードにも画�
 1. STORES に `[NP-WS]` / `[NP-WSA]` 入りの商品を作る（価格・説明・購入後の案内文に `https://chart.nanami-astro.com/synastry/new` を記載。追加購入版は個人鑑定ページのカードから入る案内）。
 2. 本番の環境変数に上の URL と `SYNASTRY_ENABLED=1` を設定する。
 3. 候補リビジョン（0%）で動作確認 → 切り替え。
+
+## 回帰確認（フェーズ5）
+
+### 既存出力の比較
+本番系列 d40c053 と本ブランチで、同じ見本チャート5件（基本版STORES・基本版Etsy・FULL版・四柱推命・出生時刻不明）と主要ページ計123URLを、同じ条件（`SYNASTRY_*` 未設定・ASSET_VERSION固定・DBなし）で取得して比べた。対象は個人鑑定ページ4言語、各YAML（natal/小惑星/トランジット/detail/長期）、prompt.txt、SVG、年選択、ACGアプリ、download.zip（中身のハッシュ）、手帳AI、トップ・申込・redeem・start・type・各ツールページ。
+
+結果: 本文・ステータス・主要ヘッダー（X-Robots-Tag、Referrer-Policy、Cache-Control、Location）がすべて一致。最初の比較で出た差分（カード用ブロックの空行2行、無効時 `/synastry/new` の404本文）は、無効時に本番と同じ出力になるよう直した。
+
+### 受入条件と確認方法
+| 受入条件 | 確認 |
+| --- | --- |
+| 既存の基本版・FULL版・四柱推命、AI連携・YAML・PDF・手帳、多言語 | 上の比較（無効時は本番と同一）＋既存テスト全件 |
+| 発行済みURLが使える | 同上（`/chart/{token}` 系は相性トークン以外で挙動不変） |
+| 既存購入者は本人情報を再入力せずに作成 | `test_addon_issue_locks_the_requester_to_the_purchased_chart` ほか |
+| 新規購入者は相性鑑定のみ購入 | `test_standalone_issue_saves_a_synastry_chart_and_opens_its_page` |
+| 時刻判明／片方不明／両方不明 | ルートテスト、`test_both_birth_times_unknown_can_be_issued` |
+| 不確実な位置・アスペクトを確定扱いしない | 同上（月のアスペクトは possible、ASC/MC・ハウスは計算しない） |
+| 発行後に出生データを変更できない（API直叩き含む） | `test_issued_synastry_has_no_update_path`、`test_reposting_a_used_order_never_changes_the_saved_pair`、`test_reposting_a_used_addon_order_keeps_its_base_chart` |
+| 関係性・テーマを変えられ、サーバーへ送らない | `test_relationship_and_theme_stay_in_the_browser`、`..._can_change_for_the_same_pair` |
+| 鑑定モード・相談モード | prompt.txt の両モードのテスト、ブラウザ確認 |
+| 個人鑑定への案内 | `test_card_on_the_personal_chart_page`、`test_upsell_only_when_configured` |
+| PC・スマートフォン | ローカルのプレビュー（DBなし）で 1280×800 と 375×812 を確認。横スクロールなし |
+
+### リリース手順（未実施。各段階で明示の承認が必要）
+1. ブランチ `claude/western-synastry` を push する（デプロイガードは upstream と一致していることを要求する）。
+2. デプロイは `.venv` のあるクローンから行う（`scripts/deploy_candidate.ps1` はリポジトリ直下の `.venv` を使う。この作業用 worktree には無い）。実行前に本番リビジョンのコミットが HEAD の祖先であることを確認する（d40c053 は祖先であることを確認済み。本番がその後更新されていないかは Cloud Run の現行リビジョンで確認する）。
+3. 候補版（0%）を作る。環境変数は現行リビジョンから引き継がれるため、`SYNASTRY_ENABLED` 未設定なら候補版は本番と同じ見た目で、相性機能は閉じたまま。既存機能のスモークテストはこの状態で行う。
+4. 相性機能を開ける段階（STORES商品の作成、`SYNASTRY_ENABLED` と各URLの設定）は、本番設定の変更として別に承認を受けて行う。

@@ -9804,7 +9804,7 @@ def _existing_synastry_redirect(order_code: str, *, provider: str, lang: str) ->
 @app.get("/synastry/new", response_class=HTMLResponse)
 def synastry_new_form(request: Request):
     if not _synastry_enabled():
-        raise HTTPException(status_code=404, detail="not found")
+        raise HTTPException(status_code=404, detail="Not Found")
     lang = _i18n_context(request)["lang"]
     from_token = request.query_params.get("from", "").strip()
     mode = "addon" if from_token or request.query_params.get("mode") == "addon" else "standalone"
@@ -9820,7 +9820,7 @@ def synastry_new_form(request: Request):
 @app.post("/synastry/new")
 async def synastry_new_post(request: Request):
     if not _synastry_enabled():
-        raise HTTPException(status_code=404, detail="not found")
+        raise HTTPException(status_code=404, detail="Not Found")
     lang = _i18n_context(request)["lang"]
     text = synastry_service.ui(lang)
     raw = await request.form()
