@@ -1,0 +1,107 @@
+/* 相性鑑定（フォーム・ページ）専用。既存クラスは上書きせず synastry- 接頭辞のみ定義する。 */
+
+.synastry-map {
+  height: 260px;
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.synastry-person.is-fixed { background: var(--card2); }
+.synastry-fixed-list { display: grid; gap: 6px; margin: 8px 0 0; }
+.synastry-fixed-list div { display: grid; grid-template-columns: 8.5em 1fr; gap: 8px; }
+.synastry-fixed-list dt { color: var(--dim); font-size: .84rem; }
+.synastry-fixed-list dd { margin: 0; color: var(--text); }
+.synastry-privacy { margin: 4px 2px 14px; }
+.synastry-person .field-label { margin: 4px 0 -4px; font-size: .86rem; font-weight: 500; color: var(--body); }
+.synastry-person .field-label .required { margin-left: 6px; }
+.synastry-confirm-notice { font-weight: 600; color: var(--text); }
+.synastry-confirm-person h3 { margin: 14px 0 6px; font-size: .95rem; color: var(--text); }
+
+.synastry-people {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 8px;
+}
+.synastry-person-card {
+  border: 1px solid var(--border2);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: var(--card2);
+}
+.synastry-person-card.side-a { border-left: 4px solid #8e6d44; }
+.synastry-person-card.side-b { border-left: 4px solid #3f7380; }
+.synastry-person-card h2 { margin: 0 0 8px; font-size: .82rem; color: var(--dim); font-weight: 500; }
+.synastry-person-card h2 span { display: block; font-size: 1.05rem; color: var(--text); font-weight: 600; }
+.synastry-person-card dl { margin: 0; display: grid; gap: 4px; }
+.synastry-person-card dl div { display: flex; justify-content: space-between; gap: 8px; font-size: .86rem; }
+.synastry-person-card dt { color: var(--dim); }
+.synastry-person-card dd { margin: 0; text-align: right; color: var(--text); }
+.synastry-person-card dd.is-uncertain { color: var(--gold); }
+.synastry-fixed-note { margin-top: 6px; }
+
+.synastry-uncertainty summary { cursor: pointer; font-weight: 600; }
+.synastry-uncertainty ul { margin: 8px 0 0; padding-left: 1.2em; line-height: 1.75; font-size: .88rem; }
+
+.synastry-companion h2 { margin-top: 0; }
+.synastry-field { display: grid; gap: 6px; margin: 12px 0; }
+.synastry-field small { color: var(--dim); font-size: .8rem; }
+.synastry-field textarea { resize: vertical; min-height: 4.5em; }
+.synastry-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 14px 0 8px;
+}
+.synastry-mode-button {
+  margin: 0;
+  background: var(--card);
+  color: var(--gold);
+  border: 1px solid var(--border2);
+  box-shadow: none;
+}
+.synastry-mode-button[aria-pressed="true"] {
+  background: var(--gold-bg);
+  border-color: var(--gold);
+  color: var(--text);
+  font-weight: 700;
+}
+.synastry-selected-mode { margin: 0 0 4px; font-weight: 700; }
+.synastry-actions { display: grid; gap: 8px; margin-top: 14px; }
+.synastry-actions .primary-action { width: 100%; margin-top: 0; }
+.synastry-fallback {
+  margin-top: 12px;
+  border: 1px solid var(--border2);
+  border-radius: 14px;
+  background: var(--card2);
+  padding: 10px 12px 12px;
+}
+.synastry-fallback summary { cursor: pointer; font-weight: 600; font-size: .92rem; }
+.synastry-fallback-actions { display: grid; gap: 8px; margin-top: 10px; }
+.synastry-fallback-actions .secondary-action { width: 100%; margin-top: 0; text-align: center; }
+
+.synastry-chart-section { margin-top: 26px; }
+.synastry-chart { margin-top: 10px; border-radius: 18px; overflow: hidden; }
+.synastry-chart svg { display: block; width: 100%; height: auto; }
+
+.synastry-data { margin-top: 22px; }
+.synastry-yaml {
+  max-height: 420px;
+  overflow: auto;
+  font-size: .76rem;
+  line-height: 1.5;
+  background: var(--card2);
+  border: 1px solid var(--border2);
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 12px;
+  white-space: pre;
+}
+.synastry-notes { margin-top: 26px; }
+.synastry-notes h2 { font-size: 1rem; }
+.synastry-notes ul { padding-left: 1.2em; line-height: 1.8; font-size: .86rem; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .synastry-people { grid-template-columns: 1fr; }
+  .synastry-fixed-list div { grid-template-columns: 1fr; gap: 0; }
+}

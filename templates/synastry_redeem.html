@@ -1,0 +1,204 @@
+{%- macro person_fields(p, title, default_time_mode, show_partner_note) -%}
+{% set f = form.get(p, {}) if form else {} %}
+<div class="form-section synastry-person" data-person="{{ p }}">
+  <h2>{{ title }}</h2>
+  <label>{{ s.name_label }}<span class="optional">{{ t.optional }}</span>
+    <input type="text" name="{{ p }}_name" maxlength="40" value="{{ f.get('name', '') }}" placeholder="{{ s.name_placeholder }}" autocomplete="off">
+  </label>
+  <label>{{ t.birth_date }}<span class="required">{{ t.required }}</span>
+    <input type="text" name="{{ p }}_birth_date" data-role="birth-date" required
+           value="{{ f.get('birth_date', '') }}" placeholder="1990-01-01" pattern="\d{4}-\d{2}-\d{2}"
+           inputmode="numeric" maxlength="10" title="{{ t.birth_date_manual_hint }}">
+    <small>{{ t.birth_date_manual_hint }}</small>
+  </label>
+
+  <p class="field-label">{{ s.time_label }}<span class="required">{{ t.required }}</span></p>
+  {% set time_mode = f.get('time_mode') or default_time_mode %}
+  <div class="mode-switch mode-switch-three synastry-choice" data-role="time-mode">
+    {% for value, label in [('unknown', s.time_unknown), ('approximate', s.time_approx), ('exact', s.time_exact)] %}
+    <label class="mode-pill {% if time_mode == value %}is-active{% endif %}">
+      <input type="radio" name="{{ p }}_time_mode" value="{{ value }}" {% if time_mode == value %}checked{% endif %}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% if show_partner_note %}<p class="place-note is-accent">{{ s.partner_time_note }}</p>{% endif %}
+  <label data-panel="time-band" {% if time_mode != 'approximate' %}hidden{% endif %}>{{ s.time_band_label }}<span class="required">{{ t.required }}</span>
+    {% set band = f.get('time_band', 'morning') %}
+    <select name="{{ p }}_time_band">
+      <option value="morning" {% if band == 'morning' %}selected{% endif %}>{{ t.time_morning }}</option>
+      <option value="afternoon" {% if band == 'afternoon' %}selected{% endif %}>{{ t.time_afternoon }}</option>
+      <option value="night" {% if band == 'night' %}selected{% endif %}>{{ t.time_night }}</option>
+    </select>
+  </label>
+  <label data-panel="time-exact" {% if time_mode != 'exact' %}hidden{% endif %}>{{ t.birth_time }}<span class="required">{{ t.required }}</span>
+    <input type="time" name="{{ p }}_birth_time" value="{{ f.get('birth_time', '') }}">
+  </label>
+
+  <p class="field-label">{{ s.place_label }}<span class="required">{{ t.required }}</span></p>
+  {% set place_kind = f.get('place_kind') or 'domestic' %}
+  <div class="mode-switch mode-switch-three synastry-choice" data-role="place-kind">
+    {% for value, label in [('domestic', s.place_domestic), ('overseas', s.place_overseas), ('unknown', s.place_unknown)] %}
+    <label class="mode-pill {% if place_kind == value %}is-active{% endif %}">
+      <input type="radio" name="{{ p }}_place_kind" value="{{ value }}" {% if place_kind == value %}checked{% endif %}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <div class="place-panel" data-panel="domestic" {% if place_kind != 'domestic' %}hidden{% endif %}>
+    <label>{{ t.prefecture }}<span class="required">{{ t.required }}</span>
+      <select name="{{ p }}_prefecture">
+        <option value="">{{ t.select_placeholder }}</option>
+        {% for pref in prefectures %}
+        <option value="{{ pref.value }}" {% if f.get('prefecture') == pref.value %}selected{% endif %}>{{ pref.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>{{ t.birth_place_city }}<span class="optional">{{ t.optional }}</span>
+      <input type="text" name="{{ p }}_city" value="{{ f.get('city', '') }}">
+    </label>
+  </div>
+  <div class="place-panel" data-panel="overseas" {% if place_kind != 'overseas' %}hidden{% endif %}>
+    <div class="synastry-map" data-role="map"></div>
+    <p class="place-note">{{ s.map_hint }}</p>
+    <label>{{ t.birth_place_country_city }}<span class="required">{{ t.required }}</span>
+      <input type="text" name="{{ p }}_overseas_place" value="{{ f.get('overseas_place', '') }}" placeholder="New York, USA">
+    </label>
+    <div class="location-grid">
+      <label class="coordinate-field">{{ t.latitude }}<span class="required">{{ t.required }}</span>
+        <input type="number" name="{{ p }}_lat" step="any" min="-90" max="90" value="{{ f.get('lat', '') }}">
+      </label>
+      <label class="coordinate-field">{{ t.longitude }}<span class="required">{{ t.required }}</span>
+        <input type="number" name="{{ p }}_lng" step="any" min="-180" max="180" value="{{ f.get('lng', '') }}">
+      </label>
+    </div>
+  </div>
+  <div class="place-panel" data-panel="timezone" {% if place_kind == 'domestic' %}hidden{% endif %}>
+    <label><span data-role="tz-label-overseas" {% if place_kind != 'overseas' %}hidden{% endif %}>{{ t.timezone }}</span><span data-role="tz-label-unknown" {% if place_kind != 'unknown' %}hidden{% endif %}>{{ s.place_unknown_tz }}</span><span class="required">{{ t.required }}</span>
+      {% set tz = f.get('timezone', '') %}
+      <select name="{{ p }}_timezone">
+        <option value="">{{ t.select_placeholder }}</option>
+        {% for option in timezone_options %}
+        <option value="{{ option.value }}" {% if tz == option.value %}selected{% endif %}>{{ option.label }}</option>
+        {% endfor %}
+        <option value="__custom__" {% if tz == '__custom__' %}selected{% endif %}>{{ t.timezone_other }}</option>
+      </select>
+    </label>
+    <label data-panel="timezone-custom" {% if tz != '__custom__' %}hidden{% endif %}>{{ t.timezone_other }}<span class="required">{{ t.required }}</span>
+      <input type="text" name="{{ p }}_timezone_custom" value="{{ f.get('timezone_custom', '') }}" placeholder="{{ t.timezone_custom_placeholder }}" autocomplete="off" maxlength="64">
+    </label>
+    <p class="place-note" data-role="place-unknown-note" {% if place_kind != 'unknown' %}hidden{% endif %}>{{ s.place_unknown_note }}</p>
+  </div>
+</div>
+{%- endmacro -%}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ s.form_title }} | nanami-products</title>
+  <link rel="stylesheet" href="{{ asset_url('style.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('vendor/leaflet/leaflet.css') }}">
+  <link rel="stylesheet" href="{{ asset_url('synastry.css') }}">
+{% include "_head_icons.html" %}
+</head>
+<body>
+  <main class="wrap">
+    <div class="card buyer-card synastry-form-card">
+      <div class="language-switcher" aria-label="Language switcher">
+        <span>{{ t.lang_label }}</span>
+        <a href="{{ lang_urls.ja }}" class="{% if lang == 'ja' %}is-active{% endif %}">{{ t.lang_ja }}</a>
+        <a href="{{ lang_urls.en }}" class="{% if lang == 'en' %}is-active{% endif %}">{{ t.lang_en }}</a>
+        <a href="{{ lang_urls.es }}" class="{% if lang == 'es' %}is-active{% endif %}">{{ t.lang_es }}</a>
+        <a href="{{ lang_urls.de }}" class="{% if lang == 'de' %}is-active{% endif %}">{{ t.lang_de }}</a>
+      </div>
+      <p class="eyebrow">{{ s.eyebrow }}</p>
+      <div class="product-pill">{{ s.product_label }}</div>
+      <h1>{{ s.form_title }}</h1>
+      <p class="lead">{% if mode == 'addon' %}{{ s.lead_addon }}{% else %}{{ s.lead_standalone }}{% endif %}</p>
+
+      {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+
+      <form method="post" action="{{ form_action }}" class="form" id="synastry-form" novalidate>
+        <input type="hidden" name="mode" value="{{ mode }}">
+        {% if from_token %}<input type="hidden" name="from_token" value="{{ from_token }}">{% endif %}
+
+        <div class="form-section">
+          <h2>{{ s.order_section }}</h2>
+          <label>{{ t.stores_order }}<span class="required">{{ t.required }}</span>
+            <input type="text" name="order_code" id="order-code" required maxlength="100" autocomplete="off"
+                   value="{{ form.order_code if form else '' }}" pattern="[A-Za-z0-9=_\-]+" data-trim-order-code>
+            <small>{{ t.order_mail_hint }}</small>
+          </label>
+          {% if mode == 'addon' and not base_person %}
+          <label>{{ s.chart_url_label }}<span class="required">{{ t.required }}</span>
+            <input type="url" name="chart_url" required value="{{ form.chart_url if form else '' }}" placeholder="https://chart.nanami-astro.com/chart/...">
+            <small>{{ s.chart_url_hint }}</small>
+          </label>
+          {% endif %}
+        </div>
+
+        {% if mode == 'addon' %}
+          {% if base_person %}
+          <div class="form-section synastry-person is-fixed" data-person="a">
+            <h2>{{ s.person_a_title }}</h2>
+            <p class="hint">{{ s.self_from_chart }}</p>
+            <dl class="synastry-fixed-list">
+              <div><dt>{{ s.name_label }}</dt><dd data-confirm-source="a_name">{{ base_person.name or t.not_entered }}</dd></div>
+              <div><dt>{{ s.birth_date }}</dt><dd data-confirm-source="a_birth_date">{{ base_person.birth_date }}</dd></div>
+              <div><dt>{{ s.birth_time }}</dt><dd data-confirm-source="a_birth_time">{{ base_person.birth_time }}</dd></div>
+              <div><dt>{{ s.birth_place }}</dt><dd data-confirm-source="a_birth_place">{{ base_person.birth_place }}</dd></div>
+            </dl>
+          </div>
+          {% endif %}
+        {% else %}
+          {{ person_fields('a', s.person_a_title, 'exact', False) }}
+        {% endif %}
+
+        {{ person_fields('b', s.person_b_title, 'unknown', True) }}
+
+        <p class="hint synastry-privacy">{{ s.privacy_note }}</p>
+
+        <div class="notice-box warn final-check">
+          <p>{{ s.confirm_notice }}</p>
+          <label class="checkbox-line">
+            <input type="checkbox" name="agree_final" value="1" required {% if form and form.agree_final %}checked{% endif %}>
+            <span>{{ s.final_agree }}</span>
+          </label>
+        </div>
+
+        <button type="submit" class="submit-button">{{ s.submit }}</button>
+      </form>
+
+      <div class="confirm-modal" id="submit-confirm-modal" hidden>
+        <div class="confirm-backdrop" data-confirm-close></div>
+        <div class="confirm-panel" role="dialog" aria-modal="true" aria-labelledby="submit-confirm-title">
+          <h2 id="submit-confirm-title">{{ s.confirm_title }}</h2>
+          <p class="confirm-lead synastry-confirm-notice">{{ s.confirm_notice }}</p>
+          <div id="confirm-people" class="synastry-confirm-people"></div>
+          <div class="confirm-actions">
+            <p class="confirm-lead confirm-wait-notice">{{ t.submit_loading_desc }}</p>
+            <button type="button" class="secondary-action" id="confirm-edit">{{ t.confirm_modify }}</button>
+            <button type="button" class="submit-button" id="confirm-create">{{ s.confirm_create }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script type="application/json" id="synastry-form-text">{{ {
+    "person_a": s.person_a_title, "person_b": s.person_b_title,
+    "name": s.name_label, "birth_date": s.birth_date, "birth_time": s.birth_time, "birth_place": s.birth_place,
+    "unknown": s.unknown, "not_entered": t.not_entered,
+    "bands": {"morning": t.time_morning, "afternoon": t.time_afternoon, "night": t.time_night},
+    "place_unknown": s.place_tz_only,
+    "date_required": t.birth_date_required_error, "date_format": t.birth_date_format_error,
+    "date_invalid": t.birth_date_invalid_error, "date_future": t.birth_date_future_error,
+    "loading_button": t.submit_loading_button, "loading_title": t.submit_loading_title, "loading_desc": t.submit_loading_desc
+  } | tojson }}</script>
+  <script src="{{ asset_url('order_code_input.js') }}"></script>
+  <script src="{{ asset_url('vendor/leaflet/leaflet.js') }}"></script>
+  <script src="{{ asset_url('synastry_form.js') }}"></script>
+</body>
+</html>

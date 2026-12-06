@@ -9652,3 +9652,299 @@ def _load_chart_or_404(token: str, *, include_svgs: bool = True) -> dict:
         logger.info("chart_expired token_prefix=%s include_svgs=%s", token[:8], include_svgs)
         raise HTTPException(status_code=410, detail="chart expired")
     return chart
+
+
+# ─── 相性鑑定（western_synastry / western_synastry_addon） ─────────────────────
+# 既存ルートは変更しない。/synastry/ 配下だけで完結させる。
+# 入力フォームは SYNASTRY_ENABLED が真のときだけ開く（商品登録前の誤公開防止）。
+# 発行済みページは有効期限内ならフラグに関係なく表示する。
+
+from services import synastry_service  # noqa: E402
+from services.synastry_svg import build_synastry_svg  # noqa: E402
+from services.synastry_yaml import build_synastry_yaml  # noqa: E402
+from services.synastry_calc import person_from_chart_doc, SynastryInputError  # noqa: E402
+from services.synastry_prompt import build_synastry_prompt, fill_prompt  # noqa: E402
+
+_SYNASTRY_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{20,120}")
+_SYNASTRY_TIMEZONES = frozenset(option["value"] for option in OVERSEAS_TIMEZONE_OPTIONS)
+
+
+def _synastry_enabled() -> bool:
+    return _truthy(os.getenv("SYNASTRY_ENABLED", ""))
+
+
+def _synastry_url(token: str, lang: str) -> str:
+    url = f"/synastry/{token}"
+    return f"{url}?lang={lang}" if lang != "ja" else url
+
+
+def _load_synastry_base_person(token_or_url: str, lang: str):
+    """購入済みの個人鑑定（トークンまたは /chart/ URL）から依頼者の出生データを読む。"""
+    raw = (token_or_url or "").strip()
+    token = raw
+    if "/" in raw:
+        try:
+            parsed = urlparse(raw)
+        except ValueError:
+            parsed = None
+        match = re.fullmatch(r"/chart/([A-Za-z0-9_-]{20,120})(?:\.yaml)?/?", (parsed.path if parsed else "") or "")
+        token = match.group(1) if match and parsed and parsed.scheme in {"http", "https"} else ""
+    message = synastry_service.ui(lang)["error_base_chart"]
+    if not _SYNASTRY_TOKEN_RE.fullmatch(token or ""):
+        raise synastry_service.SynastryFormError(message)
+    chart = pg_store.get_chart(token, include_svgs=False)
+    if not chart:
+        raise synastry_service.SynastryFormError(message)
+    expires_at = _chart_expiry(chart)
+    if expires_at and datetime.now(timezone.utc) >= expires_at:
+        raise synastry_service.SynastryFormError(message)
+    product_type = (chart.get("options") or {}).get("product_type")
+    if product_type not in synastry_service.SYNASTRY_BASE_PRODUCT_TYPES:
+        raise synastry_service.SynastryFormError(message)
+    try:
+        doc = _load_addon_base_yaml(str(chart.get("yaml_text") or ""), lang)
+        person = person_from_chart_doc(doc)
+    except (ValueError, SynastryInputError) as exc:
+        raise synastry_service.SynastryFormError(message) from exc
+    return token, person
+
+
+def _synastry_form_response(
+    request: Request,
+    *,
+    mode: str,
+    from_token: str = "",
+    base_person=None,
+    form: dict | None = None,
+    error: str | None = None,
+    status_code: int = 200,
+) -> Response:
+    context = _i18n_context(request)
+    lang = context["lang"]
+    response = templates.TemplateResponse(
+        "synastry_redeem.html",
+        {
+            "request": request,
+            **context,
+            "s": synastry_service.ui(lang),
+            "mode": mode,
+            "form_action": "/synastry/new" + (f"?lang={lang}" if lang != "ja" else ""),
+            "from_token": from_token,
+            "base_person": synastry_service.fixed_person_summary(base_person, lang) if base_person else None,
+            "form": form,
+            "error": error,
+            "prefectures": localized_prefecture_options(PREFECTURE_OPTIONS, lang),
+            "timezone_options": _timezone_options(lang),
+        },
+        status_code=status_code,
+    )
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return _mark_no_store(response)
+
+
+def _existing_synastry_redirect(order_code: str, *, provider: str, product_type: str, lang: str) -> Response | None:
+    if not os.environ.get("DATABASE_URL"):
+        return None
+    try:
+        charts = pg_store.list_charts_by_order_code(order_code, provider=provider, product_type=product_type)
+    except Exception as exc:
+        logger.exception("synastry_existing_lookup_failed order_id=%s error_type=%s", order_code, type(exc).__name__)
+        return None
+    if not charts:
+        return None
+    return RedirectResponse(_synastry_url(str(charts[0]["token"]), lang), status_code=303)
+
+
+@app.get("/synastry/new", response_class=HTMLResponse)
+def synastry_new_form(request: Request):
+    if not _synastry_enabled():
+        raise HTTPException(status_code=404, detail="not found")
+    lang = _i18n_context(request)["lang"]
+    from_token = request.query_params.get("from", "").strip()
+    mode = "addon" if from_token or request.query_params.get("mode") == "addon" else "standalone"
+    if not from_token:
+        return _synastry_form_response(request, mode=mode)
+    try:
+        token, base_person = _load_synastry_base_person(from_token, lang)
+    except synastry_service.SynastryFormError as exc:
+        return _synastry_form_response(request, mode="addon", error=str(exc))
+    return _synastry_form_response(request, mode="addon", from_token=token, base_person=base_person)
+
+
+@app.post("/synastry/new")
+async def synastry_new_post(request: Request):
+    if not _synastry_enabled():
+        raise HTTPException(status_code=404, detail="not found")
+    lang = _i18n_context(request)["lang"]
+    text = synastry_service.ui(lang)
+    raw = await request.form()
+    mode = "addon" if str(raw.get("mode") or "") == "addon" else "standalone"
+    from_token = str(raw.get("from_token") or "").strip()
+    order_code = str(raw.get("order_code") or "").strip()
+    form = {
+        "order_code": order_code,
+        "chart_url": str(raw.get("chart_url") or "").strip(),
+        "agree_final": _truthy(str(raw.get("agree_final") or "")),
+        "a": synastry_service.person_form_values(raw, "a"),
+        "b": synastry_service.person_form_values(raw, "b"),
+    }
+    base_person = None
+
+    def form_error(message: str, status_code: int = 400) -> Response:
+        return _synastry_form_response(
+            request, mode=mode, from_token=from_token if base_person else "",
+            base_person=base_person, form=form, error=message, status_code=status_code,
+        )
+
+    person_kwargs = {
+        "lang": lang,
+        "validate_birth_date": _validate_birth_date,
+        "build_location": _build_birth_location,
+        "allowed_timezones": _SYNASTRY_TIMEZONES,
+    }
+    try:
+        if mode == "addon":
+            from_token, base_person = _load_synastry_base_person(from_token or form["chart_url"], lang)
+            person_a = base_person
+        else:
+            person_a = synastry_service.person_from_form(form["a"], role="a", **person_kwargs)
+        person_b = synastry_service.person_from_form(form["b"], role="b", **person_kwargs)
+    except (synastry_service.SynastryFormError, ValueError) as exc:
+        return form_error(str(exc))
+    if not order_code:
+        return form_error(redeem_error(lang, "order_not_verified", order_code=""))
+    if not form["agree_final"]:
+        return form_error(text["error_agree"])
+
+    provider = "stores"
+    product_type = (
+        synastry_service.SYNASTRY_ADDON_PRODUCT_TYPE if mode == "addon" else synastry_service.SYNASTRY_PRODUCT_TYPE
+    )
+    status, order_row, order_error, order_error_status = _check_order_for_redeem(
+        order_id=order_code, provider=provider, product_type=product_type, lang=lang,
+    )
+    if status in {"already_used", "partial"}:
+        existing = _existing_synastry_redirect(order_code, provider=provider, product_type=product_type, lang=lang)
+        if existing and status == "already_used":
+            return existing
+    if order_error:
+        return form_error(order_error, order_error_status)
+
+    try:
+        yaml_text, doc = build_synastry_yaml(person_a, person_b, lang=lang)
+        svg = build_synastry_svg(doc, lang=lang)
+    except Exception as exc:
+        logger.exception("synastry_build_failed product_type=%s error_type=%s", product_type, type(exc).__name__)
+        return form_error(text["error_calc"], 500)
+
+    token = secrets.token_urlsafe(18)
+    options = {
+        "product_type": product_type,
+        "data_role": "synastry",
+        "order_provider": provider,
+        "order_strict_check": _get_order_check_policy(provider)["strict"],
+        "product_locale": lang,
+        "pair_id": doc["meta"]["pair_id"],
+    }
+    if base_person is not None:
+        options["base_chart_token"] = from_token
+    save_kwargs = {
+        "order_code": order_code,
+        "buyer_name": synastry_service.buyer_name(person_a, person_b),
+        "token": token,
+        "birth_date": person_a.birth_date,
+        "birth_time": person_a.birth_time,
+        "birth_place": person_a.place_label,
+        "yaml_text": yaml_text,
+        "prompt_text": build_synastry_prompt("reading", lang),
+        "horoscope_svg": svg,
+        "expires_at": _chart_expires_at(),
+    }
+    try:
+        if status == "reusable":
+            pg_store.save_chart(options={**options, "reusable_order": True}, **save_kwargs)
+            ok = True
+        else:
+            ok = pg_store.redeem_and_save(email=None, options=options, **save_kwargs)
+    except Exception as exc:
+        logger.exception(
+            "synastry_save_failed product_type=%s order_id=%s error_type=%s",
+            product_type, order_code, type(exc).__name__,
+        )
+        existing = _existing_synastry_redirect(order_code, provider=provider, product_type=product_type, lang=lang)
+        return existing or form_error(_buyer_save_error(exc, lang), 503)
+    if not ok:
+        existing = _existing_synastry_redirect(order_code, provider=provider, product_type=product_type, lang=lang)
+        return existing or form_error(redeem_error(lang, "order_already_used", order_code=order_code), 409)
+    logger.info("synastry_issued product_type=%s order_id=%s token_prefix=%s", product_type, order_code, token[:8])
+    return RedirectResponse(_synastry_url(token, lang), status_code=303)
+
+
+def _load_synastry_or_404(token: str, *, include_svgs: bool = True) -> dict:
+    if not _SYNASTRY_TOKEN_RE.fullmatch(token or ""):
+        raise HTTPException(status_code=404, detail="chart not found")
+    chart = _load_chart_or_404(token, include_svgs=include_svgs)
+    if not synastry_service.is_synastry_chart(chart):
+        raise HTTPException(status_code=404, detail="chart not found")
+    return chart
+
+
+@app.get("/synastry/{token}.yaml", response_class=PlainTextResponse)
+def synastry_yaml(token: str):
+    chart = _load_synastry_or_404(token, include_svgs=False)
+    response = PlainTextResponse(str(chart["yaml_text"]), media_type="text/yaml; charset=utf-8")
+    response.headers["Content-Disposition"] = 'attachment; filename="nanami-synastry.yaml"'
+    _apply_public_chart_headers(response, chart, max_age=0)
+    return response
+
+
+@app.get("/synastry/{token}/chart.svg")
+def synastry_chart_svg(token: str):
+    chart = _load_synastry_or_404(token)
+    svg = str(chart.get("horoscope_svg") or "")
+    if not svg:
+        raise HTTPException(status_code=404, detail="svg not found")
+    response = Response(svg, media_type="image/svg+xml; charset=utf-8")
+    _apply_public_chart_headers(response, chart, max_age=86400)
+    return response
+
+
+@app.get("/synastry/{token}/prompt.txt", response_class=PlainTextResponse)
+def synastry_prompt_txt(request: Request, token: str):
+    """関係性・テーマ未指定の指示文（ページではブラウザ側で埋め込む）。"""
+    chart = _load_synastry_or_404(token, include_svgs=False)
+    lang = _i18n_context(request)["lang"]
+    mode = "consultation" if request.query_params.get("mode") == "consultation" else "reading"
+    text = fill_prompt(build_synastry_prompt(mode, lang), relationship=None, theme=None, mode=mode, lang=lang)
+    response = PlainTextResponse(text, media_type="text/plain; charset=utf-8")
+    _apply_public_chart_headers(response, chart, max_age=0)
+    return response
+
+
+@app.get("/synastry/{token}", response_class=HTMLResponse)
+def synastry_page(request: Request, token: str):
+    chart = _load_synastry_or_404(token)
+    context = _i18n_context(request)
+    lang = context["lang"]
+    try:
+        doc = yaml.safe_load(str(chart["yaml_text"])) or {}
+    except yaml.YAMLError as exc:
+        logger.exception("synastry_yaml_parse_failed token_prefix=%s", token[:8])
+        raise HTTPException(status_code=500, detail="synastry data unreadable") from exc
+    response = templates.TemplateResponse(
+        "synastry_page.html",
+        {
+            "request": request,
+            **context,
+            **synastry_service.page_context(
+                doc, lang=lang, tz_labels={o["value"]: o["label"] for o in _timezone_options(lang)},
+            ),
+            "token": token,
+            "expires_label": synastry_service.expiry_label(_chart_expiry(chart), lang, _chart_expiry_label),
+            "synastry_svg": Markup(str(chart.get("horoscope_svg") or "")),
+            "yaml_text": str(chart["yaml_text"]),
+        },
+    )
+    _apply_public_chart_headers(response, chart, max_age=300)
+    return response
