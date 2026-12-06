@@ -11,13 +11,13 @@ from datetime import datetime
 from typing import Any, Callable, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from services.chart_policy import SYNASTRY_PRODUCT_TYPES, is_synastry_chart  # noqa: F401  (re-exported)
 from services.synastry_calc import PersonInput, SynastryInputError, validate_person
 from services.synastry_locales import person_badges, person_display_name, ui, uncertainty_notes
 from services.synastry_prompt import RELATIONSHIP_LABELS, build_synastry_prompt, relationship_options, theme_block_templates
 
 SYNASTRY_PRODUCT_TYPE = "western_synastry"
 SYNASTRY_ADDON_PRODUCT_TYPE = "western_synastry_addon"
-SYNASTRY_PRODUCT_TYPES = frozenset({SYNASTRY_PRODUCT_TYPE, SYNASTRY_ADDON_PRODUCT_TYPE})
 # Personal charts whose YAML carries one person's natal input (same set the
 # note transit flow accepts as a source).
 SYNASTRY_BASE_PRODUCT_TYPES = frozenset({
@@ -56,11 +56,6 @@ def _is_zone(name: str) -> bool:
     except (ZoneInfoNotFoundError, ValueError):
         return False
     return True
-
-
-def is_synastry_chart(chart: Mapping[str, Any] | None) -> bool:
-    options = (chart or {}).get("options") or {}
-    return isinstance(options, Mapping) and options.get("product_type") in SYNASTRY_PRODUCT_TYPES
 
 
 def person_form_values(form: Mapping[str, Any], prefix: str) -> dict[str, str]:
@@ -215,3 +210,46 @@ def page_context(doc: dict[str, Any], *, lang: str, tz_labels: dict[str, str] | 
         "relationship_options": relationship_options(lang),
         "relationship_labels": dict(labels),
     }
+
+
+# 販売・案内URLは環境変数で言語ごとに設定する（未確定のURLをコードに書かない）。
+# 未設定の言語ではリンク自体を出さない。
+#   SYNASTRY_SHOP_URL_JA            単体版（NP-WS）の商品ページ
+#   SYNASTRY_ADDON_SHOP_URL_JA      追加購入版（NP-WSA）の商品ページ
+#   SYNASTRY_UPSELL_BASIC_URL_JA    個人鑑定 基本版の商品ページ
+#   SYNASTRY_UPSELL_FULL_URL_JA     個人鑑定 FULL版の商品ページ
+# （_EN / _ES / _DE も同様）
+LINK_ENV_PREFIXES = {
+    "shop": "SYNASTRY_SHOP_URL",
+    "addon_shop": "SYNASTRY_ADDON_SHOP_URL",
+    "upsell_basic": "SYNASTRY_UPSELL_BASIC_URL",
+    "upsell_full": "SYNASTRY_UPSELL_FULL_URL",
+}
+
+
+def link_url(kind: str, lang: str) -> str:
+    """https:// で始まる設定値だけを返す。それ以外（未設定・誤設定）は空文字。"""
+    import os
+
+    value = os.getenv(f"{LINK_ENV_PREFIXES[kind]}_{(lang or 'ja').upper()}", "").strip()
+    return value if value.startswith("https://") else ""
+
+
+def card_visible(chart: Mapping[str, Any], *, lang: str, enabled: bool) -> bool:
+    """個人鑑定ページに「ふたりの相性鑑定」カードを出すか。
+
+    - 受付が有効（SYNASTRY_ENABLED）で、その言語の追加購入版の商品URLが設定されていること
+    - 1人分の西洋占星術データ（追加購入の元にできる商品）であること
+    - STORES の注文であること（Etsy・ココナラ等の購入者に外部販売への導線を出さない）
+    """
+    if not enabled or not link_url("addon_shop", lang):
+        return False
+    options = chart.get("options") or {}
+    if not isinstance(options, Mapping):
+        return False
+    if options.get("product_type") not in SYNASTRY_BASE_PRODUCT_TYPES:
+        return False
+    if options.get("personal_edition"):
+        return False
+    provider = str(options.get("order_provider") or "stores").strip().lower()
+    return provider == "stores"

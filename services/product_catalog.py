@@ -39,6 +39,9 @@ _EXISTING_PRODUCTS = (
     # Already supported in this checkout, including the issuance route.
     Product("NP-WL", "western_long_term_transits_addon"),
     Product("NP-API", "api_key"),
+    # 西洋占星術 相性鑑定（2人分）。NP-WSA は既存購入者向けの追加購入（依頼者は購入済み鑑定から引き継ぐ）。
+    Product("NP-WS", "western_synastry"),
+    Product("NP-WSA", "western_synastry_addon"),
 )
 PRODUCTS = MappingProxyType({product.code: product for product in _EXISTING_PRODUCTS})
 RESERVED_CODES = frozenset({"NP-SB", "NP-SFULL", "NP-SY10", "NP-SY20"})

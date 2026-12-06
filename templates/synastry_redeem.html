@@ -132,6 +132,9 @@
                    value="{{ form.order_code if form else '' }}" pattern="[A-Za-z0-9=_\-]+" data-trim-order-code>
             <small>{{ t.order_mail_hint }}</small>
           </label>
+          {% if buy_url %}
+          <p class="synastry-buy">{{ s.buy_lead }} <a href="{{ buy_url }}" target="_blank" rel="noopener noreferrer">{{ s.buy_link }}</a></p>
+          {% endif %}
           {% if mode == 'addon' and not base_person %}
           <label>{{ s.chart_url_label }}<span class="required">{{ t.required }}</span>
             <input type="url" name="chart_url" required value="{{ form.chart_url if form else '' }}" placeholder="https://chart.nanami-astro.com/chart/...">

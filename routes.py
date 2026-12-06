@@ -30,7 +30,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
 from services import pg_store, stores_mail_sync, product_catalog, order_holds, order_review
-from services.chart_policy import CHART_EXPIRES_DAYS
+from services.chart_policy import CHART_EXPIRES_DAYS, is_synastry_chart
 from services.personal_edition_delivery import (
     build_free_museum_zip,
     build_personal_acg_html,
@@ -1564,6 +1564,16 @@ def _localized_product(product_type: str, lang: str) -> dict:
     return localized
 
 
+SYNASTRY_PRODUCT_LABELS = {
+    "en": {"western_synastry": "Compatibility reading for two",
+           "western_synastry_addon": "Compatibility reading (add-on for existing buyers)"},
+    "es": {"western_synastry": "Lectura de compatibilidad para dos",
+           "western_synastry_addon": "Lectura de compatibilidad (complemento para clientes)"},
+    "de": {"western_synastry": "Partnerschaftshoroskop für zwei",
+           "western_synastry_addon": "Partnerschaftshoroskop (Add-on für Bestandskunden)"},
+}
+
+
 def _product_label_for_lang(product_type: object, lang: str) -> str:
     product_key = str(product_type or "").strip()
     if lang == "ja":
@@ -1574,6 +1584,8 @@ def _product_label_for_lang(product_type: object, lang: str) -> str:
     )
     if addon_label:
         return addon_label
+    if product_key in SYNASTRY_PRODUCT_LABELS.get(lang, {}):
+        return SYNASTRY_PRODUCT_LABELS[lang][product_key]
     if product_key in PRODUCT_CONFIG:
         return str(_localized_product(product_key, lang)["label"])
     return {
@@ -2463,6 +2475,8 @@ def _product_label(product_type: str | None) -> str:
         "western_long_term_transits_addon": "ホロスコープ：長期トランジット追加",
         "shichu_fortune_cycles_addon": "四柱推命：大運・流年追加",
         **{addon_type: years_addon_label(addon_type, "ja") for addon_type in YEARS_ADDON_TYPES},
+        "western_synastry": "ふたりの相性鑑定",
+        "western_synastry_addon": "ふたりの相性鑑定（購入済みの方の追加）",
     }
     if product_type in addon_labels:
         return addon_labels[str(product_type)]
@@ -6331,7 +6345,11 @@ def chart_page(request: Request, token: str):
     html_bytes = 0
     try:
         step_start = time.perf_counter()
-        chart = _load_chart_or_404(token, include_svgs=False)
+        try:
+            chart = _load_chart_or_404(token, include_svgs=False)
+        except _SynastryChartNotFound:
+            # 既存の「発行済みデータを開く」導線や古いリンクは /chart/ を指すので、相性鑑定ページへ送る。
+            return RedirectResponse(_synastry_url(token, lang), status_code=303)
         timings["chart_fetch_ms"] = _elapsed_ms(step_start)
         yaml_bytes = len((chart.get("yaml_text") or "").encode("utf-8"))
 
@@ -6513,6 +6531,7 @@ def chart_page(request: Request, token: str):
                 "hoshiyomi_app_url": hoshiyomi_app_url,
                 "transit_flight_url": transit_flight_url,
                 "next_transit_url": next_transit_url,
+                **_synastry_card_context(chart, token, lang),
                 "expires_at": expires_at,
                 "expires_label": expires_label,
                 "chart_has_no_expiry": _chart_has_no_expiry(chart),
@@ -9633,6 +9652,10 @@ def _public_base_url(request: Request) -> str:
     return base_url
 
 
+class _SynastryChartNotFound(HTTPException):
+    """1人分の /chart/ 系で相性鑑定トークンを開こうとしたときの404（チャートページはこれを捕まえて転送する）。"""
+
+
 def _load_chart_or_404(token: str, *, include_svgs: bool = True) -> dict:
     try:
         chart = pg_store.get_chart(token, include_svgs=include_svgs)
@@ -9647,6 +9670,10 @@ def _load_chart_or_404(token: str, *, include_svgs: bool = True) -> dict:
     if not chart:
         logger.info("chart_not_found token_prefix=%s include_svgs=%s", token[:8], include_svgs)
         raise HTTPException(status_code=404, detail="chart not found")
+    if is_synastry_chart(chart):
+        # 相性鑑定は2人分のデータ。1人分を前提にした /chart/ 系の処理には渡さない。
+        logger.info("chart_is_synastry token_prefix=%s", token[:8])
+        raise _SynastryChartNotFound(status_code=404, detail="chart not found")
     expires_at = _chart_expiry(chart)
     if expires_at and datetime.now(timezone.utc) >= expires_at:
         logger.info("chart_expired token_prefix=%s include_svgs=%s", token[:8], include_svgs)
@@ -9676,6 +9703,19 @@ def _synastry_enabled() -> bool:
 def _synastry_url(token: str, lang: str) -> str:
     url = f"/synastry/{token}"
     return f"{url}?lang={lang}" if lang != "ja" else url
+
+
+def _synastry_card_context(chart: dict, token: str, lang: str) -> dict:
+    """個人鑑定ページ（chart_page.html）の「ふたりの相性鑑定」カード用。表示しない場合は空。"""
+    if not synastry_service.card_visible(chart, lang=lang, enabled=_synastry_enabled()):
+        return {"synastry_card": None}
+    return {
+        "synastry_card": {
+            "text": synastry_service.ui(lang),
+            "url": f"/synastry/new?from={quote(token, safe='')}" + (f"&lang={lang}" if lang != "ja" else ""),
+            "token": token,
+        },
+    }
 
 
 def _load_synastry_base_person(token_or_url: str, lang: str):
@@ -9735,6 +9775,7 @@ def _synastry_form_response(
             "error": error,
             "prefectures": localized_prefecture_options(PREFECTURE_OPTIONS, lang),
             "timezone_options": _timezone_options(lang),
+            "buy_url": synastry_service.link_url("addon_shop" if mode == "addon" else "shop", lang),
         },
         status_code=status_code,
     )
@@ -9743,11 +9784,15 @@ def _synastry_form_response(
     return _mark_no_store(response)
 
 
-def _existing_synastry_redirect(order_code: str, *, provider: str, product_type: str, lang: str) -> Response | None:
+def _existing_synastry_redirect(order_code: str, *, provider: str, lang: str) -> Response | None:
+    """この注文で発行済みの相性鑑定（単体・追加購入のどちらでも）があれば、そのページへ送る。"""
     if not os.environ.get("DATABASE_URL"):
         return None
     try:
-        charts = pg_store.list_charts_by_order_code(order_code, provider=provider, product_type=product_type)
+        charts = [
+            chart for chart in pg_store.list_charts_by_order_code(order_code, provider=provider)
+            if is_synastry_chart(chart)
+        ]
     except Exception as exc:
         logger.exception("synastry_existing_lookup_failed order_id=%s error_type=%s", order_code, type(exc).__name__)
         return None
@@ -9824,8 +9869,19 @@ async def synastry_new_post(request: Request):
     status, order_row, order_error, order_error_status = _check_order_for_redeem(
         order_id=order_code, provider=provider, product_type=product_type, lang=lang,
     )
+    if (
+        status == "product_mismatch"
+        and mode == "addon"
+        and (order_row or {}).get("product_type") == synastry_service.SYNASTRY_PRODUCT_TYPE
+    ):
+        # 単体版（NP-WS）を買った既存購入者が、購入済み鑑定から引き継ぐ形で使う場合は受け付ける。
+        # 逆（追加購入版で2人とも入力する）は価格差があるため受け付けない。
+        product_type = synastry_service.SYNASTRY_PRODUCT_TYPE
+        status, order_row, order_error, order_error_status = _check_order_for_redeem(
+            order_id=order_code, provider=provider, product_type=product_type, lang=lang,
+        )
     if status in {"already_used", "partial"}:
-        existing = _existing_synastry_redirect(order_code, provider=provider, product_type=product_type, lang=lang)
+        existing = _existing_synastry_redirect(order_code, provider=provider, lang=lang)
         if existing and status == "already_used":
             return existing
     if order_error:
@@ -9872,10 +9928,10 @@ async def synastry_new_post(request: Request):
             "synastry_save_failed product_type=%s order_id=%s error_type=%s",
             product_type, order_code, type(exc).__name__,
         )
-        existing = _existing_synastry_redirect(order_code, provider=provider, product_type=product_type, lang=lang)
+        existing = _existing_synastry_redirect(order_code, provider=provider, lang=lang)
         return existing or form_error(_buyer_save_error(exc, lang), 503)
     if not ok:
-        existing = _existing_synastry_redirect(order_code, provider=provider, product_type=product_type, lang=lang)
+        existing = _existing_synastry_redirect(order_code, provider=provider, lang=lang)
         return existing or form_error(redeem_error(lang, "order_already_used", order_code=order_code), 409)
     logger.info("synastry_issued product_type=%s order_id=%s token_prefix=%s", product_type, order_code, token[:8])
     return RedirectResponse(_synastry_url(token, lang), status_code=303)
@@ -9884,9 +9940,12 @@ async def synastry_new_post(request: Request):
 def _load_synastry_or_404(token: str, *, include_svgs: bool = True) -> dict:
     if not _SYNASTRY_TOKEN_RE.fullmatch(token or ""):
         raise HTTPException(status_code=404, detail="chart not found")
-    chart = _load_chart_or_404(token, include_svgs=include_svgs)
-    if not synastry_service.is_synastry_chart(chart):
+    chart = pg_store.get_chart(token, include_svgs=include_svgs)
+    if not chart or not is_synastry_chart(chart):
         raise HTTPException(status_code=404, detail="chart not found")
+    expires_at = _chart_expiry(chart)
+    if expires_at and datetime.now(timezone.utc) >= expires_at:
+        raise HTTPException(status_code=410, detail="chart expired")
     return chart
 
 
@@ -9944,6 +10003,9 @@ def synastry_page(request: Request, token: str):
             "expires_label": synastry_service.expiry_label(_chart_expiry(chart), lang, _chart_expiry_label),
             "synastry_svg": Markup(str(chart.get("horoscope_svg") or "")),
             "yaml_text": str(chart["yaml_text"]),
+            "base_chart_token": str((chart.get("options") or {}).get("base_chart_token") or ""),
+            "upsell_basic_url": synastry_service.link_url("upsell_basic", lang),
+            "upsell_full_url": synastry_service.link_url("upsell_full", lang),
         },
     )
     _apply_public_chart_headers(response, chart, max_age=300)

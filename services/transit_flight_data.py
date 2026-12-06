@@ -470,6 +470,10 @@ def load_chart_yaml_text(chart_id: str, *, variant: str = "full") -> tuple[str, 
         raise TransitFlightDataError("Chartデータの取得に失敗しました。時間をおいて再試行してください。") from exc
     if not chart:
         raise TransitFlightDataError("Chart URL が見つかりません。")
+    from services.chart_policy import is_synastry_chart
+
+    if is_synastry_chart(chart):
+        raise TransitFlightDataError("Chart URL が見つかりません。")
 
     expires_at = chart_expiry(chart)
     if expires_at is not None:

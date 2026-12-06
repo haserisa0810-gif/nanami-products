@@ -939,6 +939,52 @@
       </details>
       {% endif %}
 
+      {% if synastry_card %}
+      {% set sc = synastry_card.text %}
+      <section class="notice-box soft synastry-card" id="synastry-card" data-chart-token="{{ synastry_card.token }}">
+        <h2>{{ sc.card_title }}</h2>
+        <p>{{ sc.card_lead }}</p>
+        <p class="hint">{{ sc.card_body }}</p>
+        <a class="secondary-action synastry-card-action" href="{{ synastry_card.url }}">{{ sc.card_button }}</a>
+        <div class="synastry-card-issued" id="synastry-card-issued" hidden>
+          <p class="synastry-card-issued-title">{{ sc.card_issued }}</p>
+          <ul id="synastry-card-issued-list"></ul>
+          <p class="hint">{{ sc.card_issued_note }}</p>
+        </div>
+      </section>
+      <style>
+        .synastry-card h2 { margin: 0 0 8px; font-size: 1rem; }
+        .synastry-card p { margin: 0 0 8px; }
+        .synastry-card-action { display: inline-block; margin-top: 4px; text-decoration: none; }
+        .synastry-card-issued { margin-top: 14px; border-top: 1px solid var(--border2); padding-top: 10px; }
+        .synastry-card-issued-title { font-weight: 600; font-size: .88rem; }
+        .synastry-card-issued ul { margin: 0 0 6px; padding-left: 1.2em; }
+      </style>
+      <script>
+        // 相性鑑定ページを開いたときに、この端末だけに記録した発行済みリンク（サーバーには保存しない）。
+        (function () {
+          var card = document.getElementById('synastry-card');
+          if (!card) return;
+          var items = [];
+          try {
+            items = JSON.parse(localStorage.getItem('nanami-synastry-issued:' + card.dataset.chartToken) || '[]');
+          } catch (e) { items = []; }
+          var list = document.getElementById('synastry-card-issued-list');
+          items.filter(function (item) {
+            return item && /^[A-Za-z0-9_-]{20,120}$/.test(String(item.token || ''));
+          }).slice(0, 10).forEach(function (item) {
+            var li = document.createElement('li');
+            var a = document.createElement('a');
+            a.href = '/synastry/' + item.token + {{ (('?lang=' ~ lang) if lang != 'ja' else '') | tojson }};
+            a.textContent = String(item.title || item.token).slice(0, 80);
+            li.appendChild(a);
+            list.appendChild(li);
+          });
+          if (list.children.length) document.getElementById('synastry-card-issued').hidden = false;
+        })();
+      </script>
+      {% endif %}
+
       <details class="detail-box" id="detail-box">
         <summary>{{ t.details }}</summary>
         <div class="detail-body">

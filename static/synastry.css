@@ -97,6 +97,18 @@
   margin-top: 12px;
   white-space: pre;
 }
+.synastry-upsell {
+  margin-top: 26px;
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  padding: 14px 16px;
+  background: var(--card2);
+}
+.synastry-upsell h2 { margin: 0 0 8px; font-size: 1rem; }
+.synastry-upsell p { margin: 0 0 8px; }
+.synastry-upsell-links { display: grid; gap: 8px; margin-top: 10px; }
+.synastry-upsell-links .secondary-action { margin-top: 0; text-align: center; text-decoration: none; }
+.synastry-buy { margin: 10px 0 0; font-size: .84rem; color: var(--dim); }
 .synastry-notes { margin-top: 26px; }
 .synastry-notes h2 { font-size: 1rem; }
 .synastry-notes ul { padding-left: 1.2em; line-height: 1.8; font-size: .86rem; color: var(--muted); }

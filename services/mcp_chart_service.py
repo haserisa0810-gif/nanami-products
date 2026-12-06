@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from services import pg_store
+from services.chart_policy import is_synastry_chart
 from services.chart_policy import CHART_EXPIRES_DAYS
 from services.long_term_transit_yaml import has_long_term_transits
 
@@ -220,7 +221,8 @@ def _load_chart(chart_id: str) -> dict[str, Any]:
         chart = pg_store.get_chart(chart_id, include_svgs=False)
     except Exception as exc:
         raise ChartMcpError("Chartデータを取得できませんでした。時間をおいて再度お試しください。", code="chart_load_failed", status=502) from exc
-    if not chart:
+    if not chart or is_synastry_chart(chart):
+        # 相性鑑定（2人分）は1人分のChart MCPでは扱わない。
         raise ChartMcpError("Chart URLが見つかりません。", code="chart_not_found", status=404)
     return chart
 

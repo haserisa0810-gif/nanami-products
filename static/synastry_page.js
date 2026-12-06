@@ -167,6 +167,20 @@
   var copyYaml = document.getElementById("copy-yaml");
   if (copyYaml) copyYaml.addEventListener("click", function () { writeClipboard(yamlText(), TEXT.yaml_copied); });
 
+  // 追加購入で作った相性鑑定は、元の個人鑑定ページのカードから開けるよう、この端末にだけ記録する。
+  if (DATA.base_token) {
+    try {
+      var key = "nanami-synastry-issued:" + DATA.base_token;
+      var issued = JSON.parse(window.localStorage.getItem(key) || "[]");
+      if (!Array.isArray(issued)) issued = [];
+      issued = issued.filter(function (item) { return item && item.token !== DATA.token; });
+      issued.unshift({ token: DATA.token, title: DATA.title });
+      window.localStorage.setItem(key, JSON.stringify(issued.slice(0, 10)));
+    } catch (e) {
+      /* 保存できなくても相性鑑定ページの利用には影響しない */
+    }
+  }
+
   // テストから同じ組み立て結果を確認できるようにする（UIの動作には使わない）。
   window.__synastryBuildAiText = buildAiText;
 })();

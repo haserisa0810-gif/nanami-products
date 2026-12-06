@@ -62,3 +62,36 @@
 ### 言語
 
 日本語・英語・スペイン語・ドイツ語の4言語すべてでフォームとページを用意した。購入導線（商品ページへのリンク）はフェーズ4で、言語ごとに環境変数でURLが設定されたときだけ表示する。
+
+## 販売・導線（フェーズ4）
+
+### 商品コード
+- `NP-WS` → `western_synastry`（単体。2人とも入力）
+- `NP-WSA` → `western_synastry_addon`（既存購入者向け。依頼者は購入済みの鑑定から引き継ぐ）
+- STORES の商品名には `[NP-WS]` / `[NP-WSA]` を必ず含める（通知メールからの商品判定に使う）。
+- 追加購入フォームでは NP-WS の注文も受け付ける（高い方を買った人を断らない）。単体フォームで NP-WSA の注文は受け付けない（価格差のため）。
+
+### 環境変数（すべて任意。未設定ならその導線を出さない）
+| 変数 | 用途 |
+| --- | --- |
+| `SYNASTRY_ENABLED` | 入力フォーム（/synastry/new）と個人鑑定ページのカードを有効にする |
+| `SYNASTRY_SHOP_URL_{JA,EN,ES,DE}` | 単体版の商品ページ。単体フォームの「注文番号がまだの方は」リンク |
+| `SYNASTRY_ADDON_SHOP_URL_{JA,EN,ES,DE}` | 追加購入版の商品ページ。追加フォームのリンク。**未設定の言語では個人鑑定ページのカード自体を出さない** |
+| `SYNASTRY_UPSELL_BASIC_URL_{...}` / `SYNASTRY_UPSELL_FULL_URL_{...}` | 相性鑑定ページ下部「もう少し深く知りたい方へ」の個人鑑定 基本版・FULL版リンク |
+
+URL は `https://` で始まるものだけ使う。価格はコードにも画面にも持たない（商品ページ側で表示）。
+
+### 個人鑑定ページのカード
+- 位置は Chart Companion の下、詳細データの上。カードのボタンは同じサイト内の `/synastry/new?from=<トークン>` へ行き、購入リンクはフォーム側にだけ置く（個人鑑定ページから外部へ直接リンクしない）。フォームと相性ページは Referrer-Policy: no-referrer、外部リンクは rel="noopener noreferrer"。
+- 出す条件: `SYNASTRY_ENABLED`、その言語の `SYNASTRY_ADDON_SHOP_URL_*` が設定済み、元にできる商品（基本版・FULL版・トランジット追加・noteトランジット）、注文元が STORES（未設定の古い注文も STORES 扱い）、パーソナル版でない。Etsy・ココナラ・Payhip・Gumroad・note の購入者には出さない（外部販売への誘導になるため）。
+- 「この端末で作成した相性鑑定」: 追加購入で作った相性ページを開くと、元の個人鑑定トークンをキーに localStorage へ記録し、カードに一覧表示する。別端末では注文番号の再入力で発行済みページが開く。
+
+### 1人分の処理との分離
+- `services/chart_policy.is_synastry_chart` を共通の判定にした。
+- `_load_chart_or_404` は相性トークンを404にする（引数は変えず、専用の例外 `_SynastryChartNotFound` で返す。相性ルートは `_load_synastry_or_404` で読む）。`/chart/{token}` のHTMLページだけは `/synastry/{token}` へ303で送る（既存の「発行済みデータを開く」導線が /chart/ を指すため）。
+- Chart MCP（`mcp_chart_service._load_chart`）と transit-flight（`load_chart_yaml_text`）も相性トークンを拒否する。トランジット等の追加購入・noteトランジットは、既存の検証で相性YAMLを拒否する（テストで確認）。
+
+### 公開前にSTORES・本番で必要なこと
+1. STORES に `[NP-WS]` / `[NP-WSA]` 入りの商品を作る（価格・説明・購入後の案内文に `https://chart.nanami-astro.com/synastry/new` を記載。追加購入版は個人鑑定ページのカードから入る案内）。
+2. 本番の環境変数に上の URL と `SYNASTRY_ENABLED=1` を設定する。
+3. 候補リビジョン（0%）で動作確認 → 切り替え。

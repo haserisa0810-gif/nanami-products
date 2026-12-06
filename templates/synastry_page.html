@@ -100,6 +100,18 @@
         <pre class="synastry-yaml"><code id="yaml-text">{{ yaml_text }}</code></pre>
       </details>
 
+      {% if upsell_basic_url or upsell_full_url %}
+      <section class="synastry-upsell">
+        <h2>{{ s.upsell_title }}</h2>
+        <p>{{ s.upsell_lead }}</p>
+        <p class="hint">{{ s.upsell_body }}</p>
+        <div class="synastry-upsell-links">
+          {% if upsell_basic_url %}<a class="secondary-action" href="{{ upsell_basic_url }}" target="_blank" rel="noopener noreferrer">{{ s.upsell_basic }}</a>{% endif %}
+          {% if upsell_full_url %}<a class="secondary-action" href="{{ upsell_full_url }}" target="_blank" rel="noopener noreferrer">{{ s.upsell_full }}</a>{% endif %}
+        </div>
+      </section>
+      {% endif %}
+
       <section class="synastry-notes">
         <h2>{{ s.notes_title }}</h2>
         <ul>{% for note in s.notes %}<li>{{ note }}</li>{% endfor %}</ul>
@@ -109,6 +121,8 @@
   <script type="application/json" id="synastry-page-data">{{ {
     "token": token,
     "lang": lang,
+    "base_token": base_chart_token,
+    "title": page_title,
     "prompts": prompts,
     "theme_templates": theme_templates,
     "relationship_labels": relationship_labels,
