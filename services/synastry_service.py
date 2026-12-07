@@ -22,8 +22,12 @@ SYNASTRY_ADDON_PRODUCT_TYPE = "western_synastry_addon"
 # note transit flow accepts as a source).
 SYNASTRY_BASE_PRODUCT_TYPES = frozenset({
     "western_basic",
+    "western_asteroids",  # 基本版＋小惑星
+    "western_transit",  # 基本版＋トランジット
     "western_full",
+    "western_asteroids_addon",
     "western_31days_transit_addon",
+    "western_long_term_transits_addon",
     "western_note_transit_addon",
 })
 
@@ -235,6 +239,18 @@ def link_url(kind: str, lang: str) -> str:
     return value if value.startswith("https://") else ""
 
 
+def is_base_chart(chart: Mapping[str, Any]) -> bool:
+    """相性鑑定の依頼者として引き継げる、1人分の西洋占星術の鑑定か。"""
+    options = chart.get("options") or {}
+    if not isinstance(options, Mapping):
+        return False
+    product_type = options.get("product_type")
+    if not product_type:
+        # 商品種別を記録していなかった頃の鑑定は、出生図を含むものだけを対象にする。
+        return bool(options.get("western_natal"))
+    return product_type in SYNASTRY_BASE_PRODUCT_TYPES
+
+
 def card_visible(chart: Mapping[str, Any], *, lang: str, enabled: bool) -> bool:
     """個人鑑定ページに「ふたりの相性鑑定」カードを出すか。
 
@@ -244,11 +260,9 @@ def card_visible(chart: Mapping[str, Any], *, lang: str, enabled: bool) -> bool:
     """
     if not enabled or not link_url("addon_shop", lang):
         return False
+    if not is_base_chart(chart):
+        return False
     options = chart.get("options") or {}
-    if not isinstance(options, Mapping):
-        return False
-    if options.get("product_type") not in SYNASTRY_BASE_PRODUCT_TYPES:
-        return False
     if options.get("personal_edition"):
         return False
     provider = str(options.get("order_provider") or "stores").strip().lower()

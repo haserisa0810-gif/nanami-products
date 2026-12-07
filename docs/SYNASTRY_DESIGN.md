@@ -53,7 +53,7 @@
 - 入力フォームは環境変数 `SYNASTRY_ENABLED` が真のときだけ開く。商品登録（フェーズ4）前に本番で誤って受け付けないため。発行済みページはフラグに関係なく有効期限内なら表示する。
 - 発行後の変更経路は無い（`/synastry/{token}` への POST/PUT/PATCH/DELETE は405。テストでルート一覧を固定）。追加購入では POST された依頼者の値を使わず、必ず購入済み鑑定から読み直す。
 - `/synastry/*` は相性鑑定以外のトークンを404にする。逆方向（`/chart/{token}` が相性鑑定トークンを拒否する）はフェーズ4で入れる。
-- 追加購入の元にできるのは `western_basic` / `western_full` / `western_31days_transit_addon` / `western_note_transit_addon`（note トランジットと同じ範囲）で、有効期限内のもの。
+- 追加購入の元にできるのは、1人分の西洋占星術の出生図を持つ鑑定で、有効期限内のもの。基本版 `western_basic`、基本版＋小惑星 `western_asteroids`、基本版＋トランジット `western_transit`、FULL版 `western_full`、追加版 `western_asteroids_addon` / `western_31days_transit_addon` / `western_long_term_transits_addon` / `western_note_transit_addon`。商品種別の記録がない古い鑑定は、出生図（`western_natal`）を含むものだけ。判定は `synastry_service.is_base_chart`（カードとフォームで共通）。
 - タイムゾーンは既存フォームと同じ一覧＋「その他（手入力）」。出生地不明のときは国・地域の選択が必須で、初期値は空（自動で日本を選ばない）。
 - 関係性・相談テーマはブラウザの localStorage（`nanami-synastry:<token>`）にだけ保存し、サーバーへ送らない。AIへの指示文の `{{RELATIONSHIP}}` / `{{THEME_BLOCK}}` はブラウザで埋める（サーバー側の同等処理は `fill_prompt`）。
 - 地図の目印は画像不要の circleMarker（`static/vendor/leaflet/images/` が無いため。既存フォームの目印画像404は既存の問題で、今回は触っていない）。
@@ -83,7 +83,7 @@ URL は `https://` で始まるものだけ使う。価格はコードにも画�
 
 ### 個人鑑定ページのカード
 - 位置は Chart Companion の下、詳細データの上。カードのボタンは同じサイト内の `/synastry/new?from=<トークン>` へ行き、購入リンクはフォーム側にだけ置く（個人鑑定ページから外部へ直接リンクしない）。フォームと相性ページは Referrer-Policy: no-referrer、外部リンクは rel="noopener noreferrer"。
-- 出す条件: `SYNASTRY_ENABLED`、その言語の `SYNASTRY_ADDON_SHOP_URL_*` が設定済み、元にできる商品（基本版・FULL版・トランジット追加・noteトランジット）、注文元が STORES（未設定の古い注文も STORES 扱い）、パーソナル版でない。Etsy・ココナラ・Payhip・Gumroad・note の購入者には出さない（外部販売への誘導になるため）。
+- 出す条件: `SYNASTRY_ENABLED`、その言語の `SYNASTRY_ADDON_SHOP_URL_*` が設定済み、元にできる鑑定（上の `is_base_chart`。基本版とその派生・FULL版・各追加版）、注文元が STORES（未設定の古い注文も STORES 扱い）、パーソナル版でない。Etsy・ココナラ・Payhip・Gumroad・note の購入者には出さない（外部販売への誘導になるため）。
 - 「この端末で作成した相性鑑定」: 追加購入で作った相性ページを開くと、元の個人鑑定トークンをキーに localStorage へ記録し、カードに一覧表示する。別端末では注文番号の再入力で発行済みページが開く。
 
 ### 1人分の処理との分離

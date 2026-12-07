@@ -9738,8 +9738,7 @@ def _load_synastry_base_person(token_or_url: str, lang: str):
     expires_at = _chart_expiry(chart)
     if expires_at and datetime.now(timezone.utc) >= expires_at:
         raise synastry_service.SynastryFormError(message)
-    product_type = (chart.get("options") or {}).get("product_type")
-    if product_type not in synastry_service.SYNASTRY_BASE_PRODUCT_TYPES:
+    if not synastry_service.is_base_chart(chart):
         raise synastry_service.SynastryFormError(message)
     try:
         doc = _load_addon_base_yaml(str(chart.get("yaml_text") or ""), lang)

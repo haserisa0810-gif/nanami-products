@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
+import yaml
 
 os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost/test")
 
@@ -180,6 +181,52 @@ def test_card_visibility_rules(monkeypatch):
     assert not visible(_chart(personal_edition=True), lang="ja", enabled=True)
     monkeypatch.setenv("SYNASTRY_ADDON_SHOP_URL_JA", "javascript:alert(1)")
     assert not visible(_chart(), lang="ja", enabled=True)
+
+
+BASIC_FAMILY = (
+    "western_basic", "western_asteroids", "western_transit",
+    "western_asteroids_addon", "western_31days_transit_addon", "western_long_term_transits_addon",
+)
+
+
+@pytest.mark.parametrize("product_type", [*BASIC_FAMILY, None])
+def test_every_basic_chart_can_start_a_synastry(store, monkeypatch, product_type):
+    """The card and the form agree for the basic chart, its variants, and charts from before product types."""
+    monkeypatch.setenv("SYNASTRY_ADDON_SHOP_URL_JA", "https://shop.example/np-wsa")
+    built = {
+        "western_asteroids": {"include_asteroids": True},
+        "western_transit": {"include_transit": True},
+    }.get(product_type, {})
+    yaml_text = _personal_chart_yaml(**built)
+    if product_type == "western_asteroids_addon":
+        yaml_text = routes._build_asteroid_addon_from_base(yaml.safe_load(yaml_text))[3]
+    elif product_type in {"western_31days_transit_addon", "western_long_term_transits_addon"}:
+        build = (
+            routes._build_transit_addon_from_base if product_type == "western_31days_transit_addon"
+            else routes._build_long_term_transits_addon_from_base
+        )
+        yaml_text = build(yaml.safe_load(yaml_text), transit_start_date=datetime(2026, 12, 7), lang="ja")[3]
+    store.add(BASE_TOKEN, product_type=product_type, yaml_text=yaml_text)
+    if product_type is None:
+        store.charts[BASE_TOKEN]["options"] = {"western_natal": True}
+
+    assert 'id="synastry-card"' in client.get(f"/chart/{BASE_TOKEN}").text
+    response = _issue(_standalone_form(mode="addon", from_token=BASE_TOKEN, a_birth_date="2000-01-01"))
+    assert response.status_code == 303
+    requester = yaml.safe_load(store.saved[-1]["yaml_text"])["persons"]["a"]
+    assert requester["birth_date"] == "1990-05-01"
+    assert requester["birth_time"]["value"] == "14:30"
+
+
+@pytest.mark.parametrize("product_type", BASIC_FAMILY)
+def test_basic_variants_bought_elsewhere_show_no_card(monkeypatch, product_type):
+    monkeypatch.setenv("SYNASTRY_ADDON_SHOP_URL_JA", "https://shop.example/np-wsa")
+    assert not synastry_service.card_visible(_chart(product_type, provider="etsy"), lang="ja", enabled=True)
+
+
+def test_untyped_charts_without_a_natal_chart_are_not_a_base():
+    for options in ({}, None, {"shichusuimei": True, "western_natal": False}, {"transit": True}):
+        assert not synastry_service.is_base_chart({"options": options})
 
 
 def test_card_on_the_personal_chart_page(store, monkeypatch):
