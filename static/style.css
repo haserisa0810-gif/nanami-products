@@ -271,10 +271,12 @@ section { margin-top: 20px; }
 }
 .mode-switch input {
   position: absolute;
+  inset: 0;
   opacity: 0;
   pointer-events: none;
 }
 .mode-pill {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
