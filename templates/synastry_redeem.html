@@ -172,6 +172,7 @@
           </label>
         </div>
 
+        <div class="error" id="synastry-form-error" role="alert" hidden></div>
         <button type="submit" class="submit-button">{{ s.submit }}</button>
       </form>
 
@@ -198,6 +199,7 @@
     "place_unknown": s.place_tz_only,
     "date_required": t.birth_date_required_error, "date_format": t.birth_date_format_error,
     "date_invalid": t.birth_date_invalid_error, "date_future": t.birth_date_future_error,
+    "date_far": s.error_date_far, "future_date_note": s.future_date_note, "today": today, "partner_date_max": partner_date_max,
     "loading_button": t.submit_loading_button, "loading_title": t.submit_loading_title, "loading_desc": t.submit_loading_desc
   } | tojson }}</script>
   <script src="{{ asset_url('order_code_input.js') }}"></script>

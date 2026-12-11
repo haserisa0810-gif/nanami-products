@@ -5,7 +5,7 @@ from __future__ import annotations
 from markupsafe import escape as html_escape
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 import yaml
@@ -281,6 +281,47 @@ def test_invalid_entries_are_rejected_without_saving(store, overrides):
     assert response.status_code in {400, 422}
     assert 'class="error"' in response.text
     assert not store.saved
+
+
+@pytest.mark.parametrize("from_base", [False, True])
+def test_partner_may_have_an_upcoming_date(store, from_base):
+    upcoming = (synastry_service.today_jst() + timedelta(days=38)).isoformat()
+    form = _standalone_form(b_name="設立予定の会社", b_birth_date=upcoming)
+    if from_base:
+        store.add(BASE_TOKEN, product_type="western_basic", yaml_text=_personal_chart_yaml())
+        form.update(mode="addon", from_token=BASE_TOKEN)
+    response = _issue(form)
+    assert response.status_code == 303
+    token = response.headers["location"].rsplit("/", 1)[1]
+    persons = yaml.safe_load(store.charts[token]["yaml_text"])["persons"]
+    assert persons["b"]["birth_date"] == upcoming
+    assert persons["a"]["birth_date"] == "1990-05-01"
+    assert client.get(f"/synastry/{token}").status_code == 200
+
+
+def test_upcoming_dates_stay_limited(store):
+    tomorrow = (synastry_service.today_jst() + timedelta(days=1)).isoformat()
+    too_far = (synastry_service.partner_date_max() + timedelta(days=1)).isoformat()
+    own = _issue(_standalone_form(a_birth_date=tomorrow))
+    assert own.status_code == 400 and "未来日は指定できません。" in own.text
+    far = _issue(_standalone_form(b_birth_date=too_far))
+    assert far.status_code == 400 and "10年先" in far.text
+    assert not store.saved
+
+
+def test_upcoming_dates_are_still_rejected_for_personal_charts():
+    tomorrow = (synastry_service.today_jst() + timedelta(days=1)).isoformat()
+    with pytest.raises(ValueError):
+        routes._validate_birth_date(tomorrow, "ja")
+
+
+def test_the_limit_handles_leap_days():
+    assert synastry_service.partner_date_max(date(2028, 2, 29)) == date(2038, 2, 28)
+
+
+def test_form_explains_invalid_entries_next_to_the_button(store):
+    html = client.get("/synastry/new").text
+    assert html.index('id="synastry-form-error"') < html.index('class="submit-button">')
 
 
 def test_order_check_errors_are_shown(store):

@@ -128,6 +128,9 @@
       var date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
       if (date.getUTCFullYear() !== parts[0] || date.getUTCMonth() !== parts[1] - 1 || date.getUTCDate() !== parts[2]) {
         message = T.date_invalid || "";
+      } else if (input.name === "b_birth_date" && T.partner_date_max) {
+        // お相手には会社の設立予定日なども入れられる（サーバー側の上限と同じ）。
+        if (value > T.partner_date_max) message = T.date_far || "";
       } else if (date.getTime() > Date.now()) {
         message = T.date_future || "";
       }
@@ -229,6 +232,12 @@
         dl.appendChild(item);
       });
       section.appendChild(dl);
+      if (T.today && /^\d{4}-\d{2}-\d{2}$/.test(data.birth_date) && data.birth_date > T.today) {
+        var note = document.createElement("p");
+        note.className = "error-text";
+        note.textContent = T.future_date_note || "";
+        section.appendChild(note);
+      }
       host.appendChild(section);
     });
   }
@@ -236,14 +245,35 @@
   var modal = document.getElementById("submit-confirm-modal");
   function closeModal() { if (modal) modal.hidden = true; }
 
+  // 吹き出しは短時間で消えるので、送信ボタンのすぐ上にも理由を残す。
+  var errorBox = document.getElementById("synastry-form-error");
+  function clearError() {
+    if (errorBox) { errorBox.hidden = true; errorBox.textContent = ""; }
+  }
+  function showError() {
+    var input = qa(form, "input, select").filter(function (el) { return el.willValidate && !el.checkValidity(); })[0];
+    if (!errorBox || !input) return;
+    var label = input.closest("label");
+    var first = label && label.firstChild;
+    var name = first && first.nodeType === 3 ? first.textContent.trim() : "";
+    errorBox.textContent = (name ? name + ": " : "") + input.validationMessage;
+    errorBox.hidden = false;
+  }
+  form.addEventListener("input", clearError);
+  form.addEventListener("change", clearError);
+
   form.addEventListener("submit", function (event) {
     if (confirmed) return;
     event.preventDefault();
-    var ok = true;
+    clearError();
     qa(form, '[data-role="birth-date"]').forEach(function (input) {
-      if (!input.disabled && !validateDate(input)) ok = false;
+      if (!input.disabled) validateDate(input);
     });
-    if (!ok || !form.reportValidity()) return;
+    if (!form.checkValidity()) {
+      showError();
+      form.reportValidity();
+      return;
+    }
     renderConfirm();
     if (modal) {
       modal.hidden = false;

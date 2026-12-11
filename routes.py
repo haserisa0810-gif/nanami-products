@@ -9775,6 +9775,8 @@ def _synastry_form_response(
             "prefectures": localized_prefecture_options(PREFECTURE_OPTIONS, lang),
             "timezone_options": _timezone_options(lang),
             "buy_url": synastry_service.link_url("addon_shop" if mode == "addon" else "shop", lang),
+            "today": synastry_service.today_jst().isoformat(),
+            "partner_date_max": synastry_service.partner_date_max().isoformat(),
         },
         status_code=status_code,
     )

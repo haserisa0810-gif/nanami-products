@@ -7,7 +7,7 @@ Nothing here logs birth data.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Callable, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -35,6 +35,8 @@ TIME_MODES = ("unknown", "approximate", "exact")
 PLACE_KINDS = ("domestic", "overseas", "unknown")
 TIME_BANDS = ("morning", "afternoon", "night")
 NAME_MAX = 40
+# お相手には会社の設立予定日なども入力できるよう、この年数先までの日付を受け付ける。
+PARTNER_FUTURE_YEARS = 10
 PERSON_FIELDS = (
     "name", "birth_date", "time_mode", "time_band", "birth_time", "place_kind",
     "prefecture", "city", "overseas_place", "lat", "lng", "timezone", "timezone_custom",
@@ -67,6 +69,35 @@ def person_form_values(form: Mapping[str, Any], prefix: str) -> dict[str, str]:
     return {field: str(form.get(f"{prefix}_{field}") or "").strip() for field in PERSON_FIELDS}
 
 
+def today_jst() -> date:
+    return datetime.now(ZoneInfo("Asia/Tokyo")).date()
+
+
+def partner_date_max(today: date | None = None) -> date:
+    """The latest date accepted for the partner."""
+    today = today or today_jst()
+    try:
+        return today.replace(year=today.year + PARTNER_FUTURE_YEARS)
+    except ValueError:  # 2月29日
+        return today.replace(year=today.year + PARTNER_FUTURE_YEARS, day=28)
+
+
+def _future_partner_date(value: str, lang: str) -> str | None:
+    """An upcoming date (e.g. a planned founding date), or None when it is not in the future."""
+    digits = "".join(ch for ch in value if ch in "0123456789")
+    if len(digits) != 8:
+        return None
+    try:
+        selected = date(int(digits[:4]), int(digits[4:6]), int(digits[6:]))
+    except ValueError:
+        return None
+    if selected <= today_jst():
+        return None
+    if selected > partner_date_max():
+        raise SynastryFormError(ui(lang)["error_date_far"])
+    return selected.isoformat()
+
+
 def person_from_form(
     values: Mapping[str, str],
     *,
@@ -82,7 +113,9 @@ def person_from_form(
     name = values.get("name", "")
     if len(name) > NAME_MAX:
         raise SynastryFormError(text["error_name"])
-    birth_date = validate_birth_date(values.get("birth_date", ""), lang)
+    raw_date = values.get("birth_date", "")
+    # 未来の日付を受け付けるのはお相手だけ。それ以外は共通の検証に任せる。
+    birth_date = (_future_partner_date(raw_date, lang) if role == "b" else None) or validate_birth_date(raw_date, lang)
 
     time_mode = values.get("time_mode") or "unknown"
     if time_mode not in TIME_MODES:
