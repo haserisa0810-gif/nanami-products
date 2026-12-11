@@ -15,7 +15,6 @@ from typing import Any
 import yaml
 
 from services.synastry_calc import (
-    ASPECT_SAMPLE_RESOLUTION_DEG,
     HOUSE_SYSTEM,
     ORB_TIER_LIMITS,
     SAMPLE_INTERVAL_MINUTES,
@@ -163,7 +162,7 @@ def build_synastry_doc(
             "zodiac": "tropical",
             "house_system": HOUSE_SYSTEM,
             "time_window_sample_minutes": SAMPLE_INTERVAL_MINUTES,
-            "aspect_sample_resolution_deg": ASPECT_SAMPLE_RESOLUTION_DEG,
+            "aspect_sampling": "all_time_window_samples",
         },
         "calculation_rules": {
             "bodies": list(SYNASTRY_BODIES),

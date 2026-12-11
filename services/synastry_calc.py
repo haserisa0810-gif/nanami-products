@@ -15,7 +15,6 @@ which is synced from nanami-astro and must not be edited here.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
@@ -37,8 +36,6 @@ from services.western_core import (
 SYNASTRY_RULE_SET_ID = "synastry_v1"
 HOUSE_SYSTEM = "P"
 SAMPLE_INTERVAL_MINUTES = 30
-# Aspect checks use samples at most this far apart (in degrees) per body.
-ASPECT_SAMPLE_RESOLUTION_DEG = 0.25
 SYNASTRY_BODIES = (
     "Sun", "Moon", "Mercury", "Venus", "Mars",
     "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto",
@@ -337,18 +334,6 @@ def _missing_house_reason(person: PersonInput) -> str:
     return "birth_place_unknown"
 
 
-def _downsample(lons: list[float]) -> list[float]:
-    if len(lons) <= 2:
-        return lons
-    unwrapped = _unwrap(lons)
-    span = max(unwrapped) - min(unwrapped)
-    count = min(len(lons), max(2, math.ceil(span / ASPECT_SAMPLE_RESOLUTION_DEG) + 1))
-    if count >= len(lons):
-        return lons
-    step = (len(lons) - 1) / (count - 1)
-    return [lons[round(i * step)] for i in range(count)]
-
-
 def _orb_tier(orb: float) -> str:
     for tier, limit in ORB_TIER_LIMITS:
         if orb <= limit:
@@ -357,8 +342,10 @@ def _orb_tier(orb: float) -> str:
 
 
 def synastry_aspects(chart_a: PersonChart, chart_b: PersonChart) -> list[dict[str, Any]]:
-    points_a = {name: _downsample(lons) for name, lons in chart_a.points().items()}
-    points_b = {name: _downsample(lons) for name, lons in chart_b.points().items()}
+    # Keep every sampled position: interior points can cross an orb boundary
+    # even when the endpoints agree, for example around a retrograde station.
+    points_a = chart_a.points()
+    points_b = chart_b.points()
     aspects: list[dict[str, Any]] = []
     for name_a, lons_a in points_a.items():
         for name_b, lons_b in points_b.items():

@@ -24,7 +24,7 @@ if ($Confirm -cne $expectedConfirmation) {
 
 $candidateTag = "candidate-$($gitState.ShortCommit)"
 $gcloud = Resolve-GcloudCommand
-$describeArgs = @("run", "services", "describe", $service, "--region", $region, "--project", $project, "--format=json")
+$describeArgs = @("run", "services", "describe", $service, "--region", $region, "--project", $project, "--format=json(status.traffic)")
 $serviceState = (& $gcloud @describeArgs | ConvertFrom-Json)
 if ($LASTEXITCODE -ne 0) {
     throw "Promotion stopped: Cloud Run service state could not be read."

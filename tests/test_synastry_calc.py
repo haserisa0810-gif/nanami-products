@@ -11,6 +11,7 @@ import yaml
 
 from services.synastry_calc import (
     ORB,
+    PersonChart,
     PersonInput,
     SynastryInputError,
     birth_window,
@@ -18,6 +19,7 @@ from services.synastry_calc import (
     calc_person,
     calculate_synastry,
     person_from_chart_doc,
+    synastry_aspects,
 )
 from services.synastry_yaml import build_synastry_doc, build_synastry_yaml, pair_id
 from services.western_calc import calc_western_from_payload
@@ -288,3 +290,37 @@ def test_single_person_addon_flow_rejects_a_synastry_document():
     for addon_type in ("western_31days_transit_addon", "western_long_term_transits_addon", "western_asteroids_addon"):
         with pytest.raises(ValueError):
             routes._validate_addon_base_doc(doc, addon_type, "ja")
+
+
+@pytest.mark.parametrize("lons,share", [
+    ([7.99, 8.03, 7.99], 0.67),
+    ([8.03, 7.99, 8.03], 0.33),
+])
+@pytest.mark.parametrize("ranged_side", ["a", "b"])
+@pytest.mark.parametrize("accuracy", ["unknown", "approximate"])
+def test_aspect_keeps_interior_samples_at_the_orb_boundary(lons, share, ranged_side, accuracy):
+    person = PersonInput(
+        birth_date="1992-11-20", time_accuracy=accuracy,
+        time_range_label="morning" if accuracy == "approximate" else None,
+        timezone="Asia/Tokyo", place_status="timezone_only",
+    )
+    start, end = birth_window(person)
+    ranged = PersonChart(
+        person=person, window=(start, end),
+        samples=[(start, {"lons": {"Sun": lon}, "angles": {}}) for lon in lons],
+    )
+    exact_start, exact_end = birth_window(A_EXACT)
+    exact = PersonChart(
+        person=A_EXACT, window=(exact_start, exact_end),
+        samples=[(exact_start, {"lons": {"Sun": 0.0}, "angles": {}})],
+    )
+    pair = (ranged, exact) if ranged_side == "a" else (exact, ranged)
+    aspects = synastry_aspects(*pair)
+    assert len(aspects) == 1
+    aspect = aspects[0]
+    assert aspect["aspect"] == "conjunction"
+    assert aspect["certainty"] == "possible"
+    assert aspect["orb_range"] == {"min": 7.99, "max": 8.03}
+    assert aspect["in_orb_share"] == share
+    assert aspect["tier"] is None
+    assert aspect["uncertain_because"] == [f"{ranged_side}_birth_time_{accuracy}"]
